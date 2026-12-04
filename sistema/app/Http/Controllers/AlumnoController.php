@@ -10,25 +10,126 @@ class AlumnoController extends Controller
 {
     public function index(Request $request)
     {
+        $filtros = $request->validate([
+            'buscar' => 'nullable|string|max:220',
+            'matricula' => 'nullable|string|max:20',
+            'nombre' => 'nullable|string|max:220',
+            'estatus' => 'nullable|in:Activo,Baja,Egresado',
+        ]);
+
         $query = Alumno::query();
 
-        if ($request->filled('buscar')) {
-            $termino = $request->buscar;
+        // Buscador general
+        if (!empty($filtros['buscar'])) {
+
+            $termino = trim($filtros['buscar']);
+
             $query->where(function ($q) use ($termino) {
-                $q->where('matricula', 'like', "%{$termino}%")
-                  ->orWhere('nombres', 'like', "%{$termino}%")
-                  ->orWhere('apellido_paterno', 'like', "%{$termino}%");
+
+                $q->where(
+                    'matricula',
+                    'like',
+                    "%{$termino}%"
+                )->orWhere(function ($nombre) use ($termino) {
+
+                    $this->buscarNombre($nombre, $termino);
+
+                });
             });
         }
 
-        if ($request->filled('estatus')) {
-            $query->where('estatus', $request->estatus);
+        // Filtro independiente por matricula
+        if (!empty($filtros['matricula'])) {
+
+            $matricula = trim($filtros['matricula']);
+
+            $query->where(
+                'matricula',
+                'like',
+                "%{$matricula}%"
+            );
         }
 
-        $alumnos = $query->orderBy('id', 'desc')->get();
-        return view('alumnos', compact('alumnos'));
+        // Filtro por nombre completo y apellidos
+        if (!empty($filtros['nombre'])) {
+
+            $this->buscarNombre(
+                $query,
+                $filtros['nombre']
+            );
+        }
+
+        // Filtro por estatus
+        if (!empty($filtros['estatus'])) {
+
+            $query->where(
+                'estatus',
+                $filtros['estatus']
+            );
+        }
+
+        // Paginacion real de 10 registros
+        $alumnos = $query
+            ->orderBy('apellido_paterno')
+            ->orderBy('apellido_materno')
+            ->orderBy('nombres')
+            ->orderBy('id')
+            ->paginate(10)
+            ->withQueryString();
+
+        // Indicadores
+        $totalAlumnos = Alumno::count();
+
+        $alumnosActivos = Alumno::where(
+            'estatus',
+            'Activo'
+        )->count();
+
+        $alumnosBaja = Alumno::where(
+            'estatus',
+            'Baja'
+        )->count();
+
+        return view('alumnos', compact(
+            'alumnos',
+            'totalAlumnos',
+            'alumnosActivos',
+            'alumnosBaja'
+        ));
     }
 
+    // Buscar todas las palabras del nombre completo
+    private function buscarNombre($query, string $texto): void
+    {
+        $palabras = preg_split(
+            '/\s+/u',
+            trim($texto),
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        );
+
+        foreach ($palabras as $palabra) {
+
+            $query->where(function ($q) use ($palabra) {
+
+                $q->where(
+                    'nombres',
+                    'like',
+                    "%{$palabra}%"
+                )->orWhere(
+                    'apellido_paterno',
+                    'like',
+                    "%{$palabra}%"
+                )->orWhere(
+                    'apellido_materno',
+                    'like',
+                    "%{$palabra}%"
+                );
+            });
+        }
+    }
+
+    // Registrar alumno
     public function store(Request $request)
     {
         $request->validate([
@@ -42,30 +143,54 @@ class AlumnoController extends Controller
         ]);
 
         $datos = $request->only([
-            'matricula', 'nombres', 'apellido_paterno', 'apellido_materno', 'fecha_nacimiento'
+            'matricula',
+            'nombres',
+            'apellido_paterno',
+            'apellido_materno',
+            'fecha_nacimiento'
         ]);
+
         $datos['estatus'] = 'Activo';
 
         if ($request->hasFile('foto')) {
-            $datos['foto_path'] = $request->file('foto')->store('alumnos/fotos', 'public');
+
+            $datos['foto_path'] = $request
+                ->file('foto')
+                ->store('alumnos/fotos', 'public');
         }
 
         if ($request->hasFile('documento')) {
-            $datos['documento_path'] = $request->file('documento')->store('alumnos/documentos', 'public');
+
+            $datos['documento_path'] = $request
+                ->file('documento')
+                ->store('alumnos/documentos', 'public');
         }
 
         Alumno::create($datos);
 
-        return redirect()->route('alumnos')->with('exito', 'Alumno registrado correctamente.');
+        return redirect()
+            ->route('alumnos')
+            ->with(
+                'exito',
+                'Alumno registrado correctamente.'
+            );
     }
 
+    // Formulario de edicion
     public function edit(Alumno $alumno)
     {
-        return view('alumnos-edit', compact('alumno'));
+        return view(
+            'alumnos-edit',
+            compact('alumno')
+        );
     }
 
-    public function update(Request $request, Alumno $alumno)
-    {
+    // Actualizar alumno
+    public function update(
+        Request $request,
+        Alumno $alumno
+    ) {
+
         $request->validate([
             'matricula' => 'required|string|max:20|unique:alumnos,matricula,' . $alumno->id,
             'nombres' => 'required|string|max:100',
@@ -78,31 +203,62 @@ class AlumnoController extends Controller
         ]);
 
         $datos = $request->only([
-            'matricula', 'nombres', 'apellido_paterno', 'apellido_materno', 'fecha_nacimiento', 'estatus'
+            'matricula',
+            'nombres',
+            'apellido_paterno',
+            'apellido_materno',
+            'fecha_nacimiento',
+            'estatus'
         ]);
 
         if ($request->hasFile('foto')) {
+
             if ($alumno->foto_path) {
-                Storage::disk('public')->delete($alumno->foto_path);
+
+                Storage::disk('public')
+                    ->delete($alumno->foto_path);
             }
-            $datos['foto_path'] = $request->file('foto')->store('alumnos/fotos', 'public');
+
+            $datos['foto_path'] = $request
+                ->file('foto')
+                ->store('alumnos/fotos', 'public');
         }
 
         if ($request->hasFile('documento')) {
+
             if ($alumno->documento_path) {
-                Storage::disk('public')->delete($alumno->documento_path);
+
+                Storage::disk('public')
+                    ->delete($alumno->documento_path);
             }
-            $datos['documento_path'] = $request->file('documento')->store('alumnos/documentos', 'public');
+
+            $datos['documento_path'] = $request
+                ->file('documento')
+                ->store('alumnos/documentos', 'public');
         }
 
         $alumno->update($datos);
 
-        return redirect()->route('alumnos')->with('exito', 'Expediente actualizado correctamente.');
+        return redirect()
+            ->route('alumnos')
+            ->with(
+                'exito',
+                'Expediente actualizado correctamente.'
+            );
     }
 
+    // Baja logica
     public function bajaLogica(Alumno $alumno)
     {
-        $alumno->update(['estatus' => 'Baja']);
-        return redirect()->route('alumnos')->with('exito', 'El alumno fue dado de baja lógica.');
+        $alumno->update([
+            'estatus' => 'Baja'
+        ]);
+
+        return redirect()
+            ->route('alumnos')
+            ->with(
+                'exito',
+                'El alumno fue dado de baja lógica.'
+            );
     }
 }
