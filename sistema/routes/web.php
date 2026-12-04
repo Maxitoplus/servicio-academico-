@@ -80,5 +80,14 @@ Route::middleware([
         ->middleware(RoleMiddleware::class.':administrador,cajero')
         ->name('pagos.pdf');
 
+    Route::get('/tutor', [\App\Http\Controllers\TutorController::class, 'index'])
+        ->middleware(RoleMiddleware::class.':tutor')
+        ->name('tutor.index');
+
+    Route::get('/tutor/pagos/{pago}/pdf', [\App\Http\Controllers\TutorController::class, 'descargarPdf'])
+        ->whereNumber('pago')
+        ->middleware(RoleMiddleware::class.':tutor')
+        ->name('tutor.pdf');
+
 });
 

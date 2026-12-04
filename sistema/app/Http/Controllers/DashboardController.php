@@ -18,9 +18,11 @@ class DashboardController extends Controller
 
             'cajero' => redirect()->route('pagos'),
 
+            'tutor' => redirect()->route('tutor.index'),
+
             'secretaria',
             'docente',
-            'tutor',
+
             'alumno',
             'direccion',
             'rh' => view('dashboard.index', [
