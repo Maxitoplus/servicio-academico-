@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AlumnoController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\PagoController;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\RoleMiddleware;
@@ -63,13 +64,17 @@ Route::middleware([
         ->middleware(RoleMiddleware::class.':administrador')
         ->name('materias');
 
-    Route::view('/pagos', 'pagos')
+    Route::get('/pagos', [PagoController::class, 'index'])
         ->middleware(RoleMiddleware::class.':administrador,cajero')
         ->name('pagos');
 
-    Route::view('/pagos/ficha', 'ficha')
+    Route::get('/pagos/ficha', fn () => redirect()->route('pagos'))
         ->middleware(RoleMiddleware::class.':administrador,cajero')
         ->name('ficha');
+
+    Route::get('/pagos/ficha/{pago}', [PagoController::class, 'ficha'])
+        ->middleware(RoleMiddleware::class.':administrador,cajero')
+        ->name('pagos.ficha');
 
 });
 
