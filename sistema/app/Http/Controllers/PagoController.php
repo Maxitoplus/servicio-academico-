@@ -94,6 +94,40 @@ class PagoController extends Controller
         ));
     }
 
+    public function descargarPdf(Pago $pago)
+    {
+        $pago->load([
+            'inscripcion.alumno',
+            'inscripcion.grupo',
+            'cajero'
+        ]);
+
+        $opciones = new \Dompdf\Options();
+
+        $opciones->setIsRemoteEnabled(false);
+        $opciones->setIsPhpEnabled(false);
+        $pdf = new \Dompdf\Dompdf($opciones);
+
+        $pdf->loadHtml(
+            view('ficha-pdf', compact('pago'))->render(),
+            'UTF-8'
+        );
+
+        $pdf->setPaper('letter', 'portrait');
+        $pdf->render();
+
+        return response()->streamDownload(
+            function () use ($pdf) {
+                echo $pdf->output();
+            },
+            'ficha-'.$pago->id.'.pdf',
+            [
+                'Content-Type' => 'application/pdf',
+                'Cache-Control' => 'private, no-store'
+            ]
+        );
+    }
+
     public function ficha(Pago $pago)
     {
         $pago->load([

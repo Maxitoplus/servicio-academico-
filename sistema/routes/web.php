@@ -76,5 +76,9 @@ Route::middleware([
         ->middleware(RoleMiddleware::class.':administrador,cajero')
         ->name('pagos.ficha');
 
+    Route::get('/pagos/ficha/{pago}/pdf', [PagoController::class, 'descargarPdf'])
+        ->middleware(RoleMiddleware::class.':administrador,cajero')
+        ->name('pagos.pdf');
+
 });
 

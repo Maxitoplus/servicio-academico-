@@ -170,6 +170,10 @@
             Volver a pagos
         </a>
 
+        <a href="{{ route('pagos.pdf', $pago) }}" class="btn">
+            Descargar PDF
+        </a>
+
         <button onclick="window.print()" class="btn">
             Imprimir / Guardar PDF
         </button>
