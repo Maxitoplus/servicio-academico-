@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', 'Alumnos | Servicio Académico')
@@ -139,7 +138,70 @@
 
             <div class="alumno-campo">
 
-                <label for="filtroEstatus">
+                <label for="filtroGrado">Grado</label>
+
+<select name="grado" id="filtroGrado">
+
+    <option value="">Todos los grados</option>
+
+    @foreach(range(1, 6) as $grado)
+
+        <option value="{{ $grado }}"
+            @selected((string) request('grado') === (string) $grado)>
+            {{ $grado }}°
+        </option>
+
+    @endforeach
+
+</select>
+
+</div>
+
+<div class="alumno-campo">
+
+    <label for="filtroGrupo">Grupo</label>
+
+    <select name="grupo" id="filtroGrupo">
+
+        <option value="">Todos los grupos</option>
+
+        @foreach($grupos as $grupo)
+
+            <option value="{{ $grupo }}"
+                @selected(request('grupo') === $grupo)>
+                {{ $grupo }}
+            </option>
+
+        @endforeach
+
+    </select>
+
+</div>
+
+<div class="alumno-campo">
+
+    <label for="filtroCiclo">Ciclo escolar</label>
+
+    <select name="ciclo_escolar_id" id="filtroCiclo">
+
+        <option value="">Todos los ciclos escolares</option>
+
+        @foreach($ciclos as $ciclo)
+
+            <option value="{{ $ciclo->id }}"
+                @selected((string) request('ciclo_escolar_id') === (string) $ciclo->id)>
+                {{ $ciclo->nombre }}
+            </option>
+
+        @endforeach
+
+    </select>
+
+</div>
+
+<div class="alumno-campo">
+
+<label for="filtroEstatus">
                     Estatus
                 </label>
 

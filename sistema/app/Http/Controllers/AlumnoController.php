@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Alumno;
+use App\Models\Grupo;
+use App\Models\CicloEscolar;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -15,6 +17,9 @@ class AlumnoController extends Controller
             'matricula' => 'nullable|string|max:20',
             'nombre' => 'nullable|string|max:220',
             'estatus' => 'nullable|in:Activo,Baja,Egresado',
+            'grado' => 'nullable|integer|min:1|max:6',
+            'grupo' => 'nullable|string|max:10',
+            'ciclo_escolar_id' => 'nullable|integer|exists:ciclos_escolares,id',
         ]);
 
         $query = Alumno::query();
@@ -68,6 +73,41 @@ class AlumnoController extends Controller
             );
         }
 
+                // Filtros academicos relacionales
+        if (
+            !empty($filtros['grado']) ||
+            !empty($filtros['grupo']) ||
+            !empty($filtros['ciclo_escolar_id'])
+        ) {
+            $query->whereHas('inscripciones.grupo', function ($grupo) use ($filtros) {
+
+                if (!empty($filtros['grado'])) {
+                    $grupo->where('grado', $filtros['grado']);
+                }
+
+                if (!empty($filtros['grupo'])) {
+                    $grupo->where('nombre_grupo', $filtros['grupo']);
+                }
+
+                if (!empty($filtros['ciclo_escolar_id'])) {
+                    $grupo->where(
+                        'ciclo_escolar_id',
+                        $filtros['ciclo_escolar_id']
+                    );
+                }
+            });
+        }
+
+        $grupos = Grupo::query()
+            ->select('nombre_grupo')
+            ->distinct()
+            ->orderBy('nombre_grupo')
+            ->pluck('nombre_grupo');
+
+        $ciclos = CicloEscolar::query()
+            ->orderByDesc('fecha_inicio')
+            ->get();
+
         // Paginacion real de 10 registros
         $alumnos = $query
             ->orderBy('apellido_paterno')
@@ -93,6 +133,8 @@ class AlumnoController extends Controller
         return view('alumnos', compact(
             'alumnos',
             'totalAlumnos',
+            'grupos',
+            'ciclos',
             'alumnosActivos',
             'alumnosBaja'
         ));
