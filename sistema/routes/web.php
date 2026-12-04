@@ -1,7 +1,10 @@
 <?php
 
 use App\Http\Controllers\AlumnoController;
+use App\Http\Controllers\CobroController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GrupoController;
+use App\Http\Controllers\HorarioController;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\RoleMiddleware;
@@ -30,7 +33,7 @@ Route::middleware([
     Route::get('/', [DashboardController::class, 'index'])
         ->name('home');
 
-    // Rutas CRUD Alumnos con subida de archivos (SCRUM-22)
+    // ---------- Alumnos (administrador, secretaria) ----------
     Route::get('/alumnos', [AlumnoController::class, 'index'])
         ->middleware(RoleMiddleware::class.':administrador,secretaria')
         ->name('alumnos');
@@ -51,25 +54,48 @@ Route::middleware([
         ->middleware(RoleMiddleware::class.':administrador,secretaria')
         ->name('alumnos.baja');
 
+    // ---------- Docentes y materias (solo administrador) ----------
     Route::view('/docentes', 'docentes')
         ->middleware(RoleMiddleware::class.':administrador')
         ->name('docentes');
-
-    Route::view('/grupos', 'grupos')
-        ->middleware(RoleMiddleware::class.':administrador,secretaria')
-        ->name('grupos');
 
     Route::view('/materias', 'materias')
         ->middleware(RoleMiddleware::class.':administrador')
         ->name('materias');
 
-    Route::view('/pagos', 'pagos')
-        ->middleware(RoleMiddleware::class.':administrador,cajero')
-        ->name('pagos');
+    // ---------- Grupos, asignaciones y horarios (administrador, secretaria) ----------
+    Route::middleware(RoleMiddleware::class.':administrador,secretaria')->group(function () {
 
-    Route::view('/pagos/ficha', 'ficha')
-        ->middleware(RoleMiddleware::class.':administrador,cajero')
-        ->name('ficha');
+        Route::get('/grupos', [GrupoController::class, 'index'])->name('grupos');
+        Route::get('/grupos/{grupo}', [GrupoController::class, 'show'])->name('grupos.show');
+
+        Route::post('/grupos/{grupo}/docentes', [GrupoController::class, 'asignarDocente'])
+            ->name('grupos.docentes.store');
+        Route::delete('/grupos/{grupo}/docentes/{docente}', [GrupoController::class, 'quitarDocente'])
+            ->name('grupos.docentes.destroy');
+        Route::post('/grupos/{grupo}/materias', [GrupoController::class, 'asignarMateria'])
+            ->name('grupos.materias.store');
+
+        Route::post('/grupos/{grupo}/horarios', [HorarioController::class, 'store'])
+            ->name('horarios.store');
+        Route::delete('/horarios/{horario}', [HorarioController::class, 'destroy'])
+            ->name('horarios.destroy');
+        Route::get('/docentes/{docente}/horario', [HorarioController::class, 'docente'])
+            ->name('docentes.horario');
+    });
+
+    // ---------- Cobro (administrador, cajero) ----------
+    Route::middleware(RoleMiddleware::class.':administrador,cajero')->group(function () {
+
+        Route::get('/pagos', [CobroController::class, 'index'])->name('pagos');
+        Route::get('/pagos/alumno/{alumno}', [CobroController::class, 'show'])->name('pagos.alumno');
+        Route::post('/pagos/alumno/{alumno}', [CobroController::class, 'store'])->name('pagos.store');
+        Route::get('/pagos/{pago}/ficha', [CobroController::class, 'ficha'])->name('pagos.ficha');
+    });
+
+    // ---------- Cancelar pagos (solo administrador) ----------
+    Route::patch('/pagos/{pago}/cancelar', [CobroController::class, 'cancelar'])
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('pagos.cancelar');
 
 });
-
