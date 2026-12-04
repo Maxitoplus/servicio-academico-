@@ -13,6 +13,12 @@
     <div class="side-menu">
         <p class="menu-heading">MENÚ PRINCIPAL</p>
 
+        @if(auth()->user()?->tieneRol('administrador'))
+            <a href="{{ route('calificaciones') }}" class="btn s">
+                Calificaciones
+            </a>
+        @endif
+
         @if(session('rol') === 'Administrador')
 
             <a href="{{ route('home') }}"

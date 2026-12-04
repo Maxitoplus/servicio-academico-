@@ -89,5 +89,13 @@ Route::middleware([
         ->middleware(RoleMiddleware::class.':tutor')
         ->name('tutor.pdf');
 
+    Route::get('/calificaciones', [\App\Http\Controllers\CalificacionController::class, 'index'])
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('calificaciones');
+
+    Route::post('/calificaciones', [\App\Http\Controllers\CalificacionController::class, 'store'])
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('calificaciones.store');
+
 });
 
