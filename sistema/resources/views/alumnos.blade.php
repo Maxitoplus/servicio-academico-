@@ -201,6 +201,33 @@
 
 <div class="alumno-campo">
 
+<label for="filtroFinanciero">Estado financiero (historial)</label>
+
+<select name="estado_financiero" id="filtroFinanciero">
+
+    <option value="">Todos los estados</option>
+
+    <option value="con_pagos"
+        @selected(request('estado_financiero') === 'con_pagos')>
+        Con pagos registrados
+    </option>
+
+    <option value="sin_pagos_exitosos"
+        @selected(request('estado_financiero') === 'sin_pagos_exitosos')>
+        Movimientos sin pago exitoso
+    </option>
+
+    <option value="sin_movimientos"
+        @selected(request('estado_financiero') === 'sin_movimientos')>
+        Sin movimientos registrados
+    </option>
+
+</select>
+
+</div>
+
+<div class="alumno-campo">
+
 <label for="filtroEstatus">
                     Estatus
                 </label>

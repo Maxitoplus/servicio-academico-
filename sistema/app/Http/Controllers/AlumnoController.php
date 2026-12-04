@@ -18,6 +18,7 @@ class AlumnoController extends Controller
             'nombre' => 'nullable|string|max:220',
             'estatus' => 'nullable|in:Activo,Baja,Egresado',
             'grado' => 'nullable|integer|min:1|max:6',
+            'estado_financiero' => 'nullable|in:con_pagos,sin_pagos_exitosos,sin_movimientos',
             'grupo' => 'nullable|string|max:10',
             'ciclo_escolar_id' => 'nullable|integer|exists:ciclos_escolares,id',
         ]);
@@ -107,6 +108,26 @@ class AlumnoController extends Controller
         $ciclos = CicloEscolar::query()
             ->orderByDesc('fecha_inicio')
             ->get();
+
+                // Filtro por historial financiero
+        $estadoFinanciero = $filtros['estado_financiero'] ?? null;
+
+        if ($estadoFinanciero === 'con_pagos') {
+            $query->whereHas('inscripciones.pagos', function ($pago) {
+                $pago->where('estatus', 'Pagado');
+            });
+        }
+
+        if ($estadoFinanciero === 'sin_pagos_exitosos') {
+            $query->whereHas('inscripciones.pagos')
+                ->whereDoesntHave('inscripciones.pagos', function ($pago) {
+                    $pago->where('estatus', 'Pagado');
+                });
+        }
+
+        if ($estadoFinanciero === 'sin_movimientos') {
+            $query->whereDoesntHave('inscripciones.pagos');
+        }
 
         // Paginacion real de 10 registros
         $alumnos = $query
