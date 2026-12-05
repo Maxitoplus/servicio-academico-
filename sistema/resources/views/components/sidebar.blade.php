@@ -14,12 +14,13 @@
         <p class="menu-heading">MENÚ PRINCIPAL</p>
 
         @if(auth()->user()?->tieneRol('administrador'))
+            <a href="{{ route('ciclos') }}" class="btn s">Ciclos escolares</a>
             <a href="{{ route('calificaciones') }}" class="btn s">
                 Calificaciones
             </a>
         @endif
 
-        @if(session('rol') === 'Administrador')
+        @if(auth()->user()?->tieneRol('administrador'))
 
             <a href="{{ route('home') }}"
                class="side-link {{ request()->routeIs('home') ? 'active' : '' }}"
@@ -73,12 +74,12 @@
 
     <div class="side-footer">
         <div class="user-avatar">
-            {{ mb_strtoupper(mb_substr(session('usuario', 'U'), 0, 1)) }}
+            {{ mb_strtoupper(mb_substr((auth()->user()?->name ?? 'Invitado'), 0, 1)) }}
         </div>
 
         <div class="side-user">
-            <strong>{{ session('usuario', 'Usuario') }}</strong>
-            <small>{{ session('rol', 'Sin rol') }}</small>
+            <strong>{{ (auth()->user()?->name ?? 'Invitado') }}</strong>
+            <small>{{ (auth()->user()?->nombre_rol ?? 'Sin rol') }}</small>
         </div>
     </div>
 

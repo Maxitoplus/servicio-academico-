@@ -52,15 +52,15 @@ Route::middleware([
         ->middleware(RoleMiddleware::class.':administrador,secretaria')
         ->name('alumnos.baja');
 
-    Route::view('/docentes', 'docentes')
+    Route::get('/docentes', [\App\Http\Controllers\CatalogoController::class, 'index'])->defaults('catalogo', 'docentes')
         ->middleware(RoleMiddleware::class.':administrador')
         ->name('docentes');
 
-    Route::view('/grupos', 'grupos')
+    Route::get('/grupos', [\App\Http\Controllers\CatalogoController::class, 'index'])->defaults('catalogo', 'grupos')
         ->middleware(RoleMiddleware::class.':administrador,secretaria')
         ->name('grupos');
 
-    Route::view('/materias', 'materias')
+    Route::get('/materias', [\App\Http\Controllers\CatalogoController::class, 'index'])->defaults('catalogo', 'materias')
         ->middleware(RoleMiddleware::class.':administrador')
         ->name('materias');
 
@@ -96,6 +96,52 @@ Route::middleware([
     Route::post('/calificaciones', [\App\Http\Controllers\CalificacionController::class, 'store'])
         ->middleware(RoleMiddleware::class.':administrador')
         ->name('calificaciones.store');
+
+    // Catalogos escolares: se conservan auth, usuario activo y 2FA.
+    Route::get('/ciclos', [\App\Http\Controllers\CatalogoController::class, 'index'])
+        ->defaults('catalogo', 'ciclos')
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('ciclos');
+    Route::post('/docentes', [\App\Http\Controllers\CatalogoController::class, 'store'])
+        ->defaults('catalogo', 'docentes')
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('docentes.store');
+
+    Route::put('/docentes/{id}', [\App\Http\Controllers\CatalogoController::class, 'update'])
+        ->defaults('catalogo', 'docentes')
+        ->whereNumber('id')
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('docentes.update');
+    Route::post('/grupos', [\App\Http\Controllers\CatalogoController::class, 'store'])
+        ->defaults('catalogo', 'grupos')
+        ->middleware(RoleMiddleware::class.':administrador,secretaria')
+        ->name('grupos.store');
+
+    Route::put('/grupos/{id}', [\App\Http\Controllers\CatalogoController::class, 'update'])
+        ->defaults('catalogo', 'grupos')
+        ->whereNumber('id')
+        ->middleware(RoleMiddleware::class.':administrador,secretaria')
+        ->name('grupos.update');
+    Route::post('/materias', [\App\Http\Controllers\CatalogoController::class, 'store'])
+        ->defaults('catalogo', 'materias')
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('materias.store');
+
+    Route::put('/materias/{id}', [\App\Http\Controllers\CatalogoController::class, 'update'])
+        ->defaults('catalogo', 'materias')
+        ->whereNumber('id')
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('materias.update');
+    Route::post('/ciclos', [\App\Http\Controllers\CatalogoController::class, 'store'])
+        ->defaults('catalogo', 'ciclos')
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('ciclos.store');
+
+    Route::put('/ciclos/{id}', [\App\Http\Controllers\CatalogoController::class, 'update'])
+        ->defaults('catalogo', 'ciclos')
+        ->whereNumber('id')
+        ->middleware(RoleMiddleware::class.':administrador')
+        ->name('ciclos.update');
 
 });
 

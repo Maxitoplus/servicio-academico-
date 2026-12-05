@@ -45,11 +45,11 @@
                 <div class="top-actions">
 
                     <span class="top-username">
-                        {{ session('usuario', 'Invitado') }}
+                        {{ (auth()->user()?->name ?? 'Invitado') }}
                     </span>
 
                     <span class="role-badge">
-                        {{ session('rol', 'Sin rol') }}
+                        {{ (auth()->user()?->nombre_rol ?? 'Sin rol') }}
                     </span>
 
                     <a href="{{ route('logout') }}"
