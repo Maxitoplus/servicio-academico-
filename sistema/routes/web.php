@@ -5,6 +5,7 @@ use App\Http\Controllers\CobroController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GrupoController;
 use App\Http\Controllers\HorarioController;
+use App\Http\Controllers\DocenteController;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\RoleMiddleware;
@@ -55,14 +56,13 @@ Route::middleware([
         ->name('alumnos.baja');
 
     // ---------- Docentes y materias (solo administrador) ----------
-    Route::view('/docentes', 'docentes')
-        ->middleware(RoleMiddleware::class.':administrador')
+    Route::get('/docentes', [DocenteController::class, 'index'])
+        ->middleware(RoleMiddleware::class.':administrador,secretaria')
         ->name('docentes');
 
     Route::view('/materias', 'materias')
         ->middleware(RoleMiddleware::class.':administrador')
         ->name('materias');
-
     // ---------- Grupos, asignaciones y horarios (administrador, secretaria) ----------
     Route::middleware(RoleMiddleware::class.':administrador,secretaria')->group(function () {
 

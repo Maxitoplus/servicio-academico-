@@ -15,4 +15,9 @@ class Docente extends Model
     {
         return "{$this->nombres} {$this->apellidos}";
     }
+    public function grupos()
+{
+    return $this->belongsToMany(Grupo::class, 'grupo_docente', 'docente_id', 'grupo_id')
+                ->withPivot('tipo_asignacion');
+}
 }
