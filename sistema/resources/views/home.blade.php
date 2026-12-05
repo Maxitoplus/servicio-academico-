@@ -1,155 +1,44 @@
-
 @extends('layouts.app')
-
-@section('title', 'Inicio | Servicio Académico')
-
+@section('title', 'Panel principal')
 @section('content')
-
-<section class="dashboard-page">
-
-    {{-- ENCABEZADO --}}
-    <div class="head page-intro">
-        <div>
-            <span class="eyebrow">PANEL DE CONTROL</span>
-
-            <h1>Bienvenido a Servicio Académico</h1>
-
-            <p class="sub">
-                Gestiona la información escolar desde un solo lugar.
-            </p>
-        </div>
-
-        <span class="dashboard-chip">
-            Ciclo escolar 2026–2027
-        </span>
+<div class="sa-dashboard">
+    <div class="sa-page-heading">
+        <div><p class="sa-overline">Panel principal</p><h1>Panel de {{ $user->nombre_rol }}</h1><p class="sub">Bienvenido, {{ $user->name }}. Consulta la actividad escolar.</p></div>
+        <span class="sa-chip">{{ $ciclos->isEmpty() ? 'Sin ciclo activo' : $ciclos->implode(' · ') }}</span>
     </div>
-
-    {{-- BUSCADOR PRINCIPAL --}}
-    <section class="search-hero">
-        <div class="search-hero-content">
-            <span class="hero-tag">ACCESO RÁPIDO</span>
-
-            <h2>¿A quién necesitas encontrar?</h2>
-
-            <p>
-                Busca a cualquier alumno por nombre o matrícula
-                y consulta su información escolar.
-            </p>
-
-            <form action="{{ route('alumnos') }}"
-                  method="GET"
-                  class="hero-search">
-
-                <input
-                    type="search"
-                    name="buscar"
-                    placeholder="Ej. Sofía Hernández o ALU0001"
-                    aria-label="Buscar alumno"
-                    required>
-
-                <button type="submit" class="btn p">
-                    Buscar alumno
-                </button>
-            </form>
-        </div>
-
-        <div class="hero-decoration" aria-hidden="true">
-            <span>SA</span>
-        </div>
-    </section>
-
-    {{-- INDICADORES --}}
-    <div class="section-heading">
-        <h2>Resumen escolar</h2>
-        <span>Datos de demostración</span>
+    @if($user->tieneRol('administrador','secretaria'))
+        <form class="sa-searchbar" method="GET" action="{{ route('alumnos') }}">
+            <label for="panel-buscar">Buscar expediente</label><input type="search" id="panel-buscar" name="buscar" maxlength="220" placeholder="Nombre o matrícula" required><button class="btn p">Buscar alumno</button>
+        </form>
+    @endif
+    <div class="sa-metrics">
+        @foreach($indicadores as [$etiqueta,$valor,$nota])
+            <article class="sa-surface sa-metric"><span class="sa-overline">{{ $etiqueta }}</span><strong>{{ $valor }}</strong><small>{{ $nota }}</small></article>
+        @endforeach
     </div>
-
-    <div class="kpis">
-
-        <article class="card kpi dashboard-kpi">
-            <div class="kpi-symbol students">A</div>
-            <span>Alumnos activos</span>
-            <b>4</b>
-            <small>Estudiantes registrados</small>
-        </article>
-
-        <article class="card kpi dashboard-kpi">
-            <div class="kpi-symbol teachers">D</div>
-            <span>Docentes</span>
-            <b>3</b>
-            <small>Personal académico</small>
-        </article>
-
-        <article class="card kpi dashboard-kpi">
-            <div class="kpi-symbol payments">$</div>
-            <span>Pagos pendientes</span>
-            <b>2</b>
-            <small>Movimientos por revisar</small>
-        </article>
-
+    <div class="sa-dash-columns">
+        @if($accesos)
+            <section class="sa-surface"><h2>Accesos rápidos</h2><div class="sa-quick-grid">
+                @foreach($accesos as [$ruta,$texto,$nota])
+                    <a class="sa-quick" href="{{ route($ruta) }}"><strong>{{ $texto }} <span aria-hidden="true">→</span></strong><small>{{ $nota }}</small></a>
+                @endforeach
+            </div></section>
+        @endif
+        @if($avisos)
+            <section class="sa-surface"><h2>Avisos importantes</h2>
+                @foreach($avisos as [$texto,$cantidad,$nota])
+                    <div class="sa-notice {{ $cantidad ? 'sa-warning' : '' }}"><strong>{{ $cantidad }} · {{ $texto }}</strong><small>{{ $nota }}</small></div>
+                @endforeach
+            </section>
+        @endif
     </div>
-
-    {{-- ACCESOS PRINCIPALES --}}
-    <div class="section-heading">
-        <h2>Accesos rápidos</h2>
-        <span>Selecciona un módulo</span>
-    </div>
-
-    <div class="module-grid">
-
-        <a href="{{ route('alumnos') }}" class="module-card">
-            <span class="module-icon">01</span>
-            <h3>Alumnos</h3>
-            <p>
-                Busca estudiantes y consulta sus expedientes.
-            </p>
-            <strong>Consultar alumnos →</strong>
-        </a>
-
-        <a href="{{ route('docentes') }}" class="module-card">
-            <span class="module-icon">02</span>
-            <h3>Docentes</h3>
-            <p>
-                Consulta el personal docente y sus asignaciones.
-            </p>
-            <strong>Ver docentes →</strong>
-        </a>
-
-        <a href="{{ route('grupos') }}" class="module-card">
-            <span class="module-icon">03</span>
-            <h3>Grupos</h3>
-            <p>
-                Revisa la organización de los grupos escolares.
-            </p>
-            <strong>Consultar grupos →</strong>
-        </a>
-
-        <a href="{{ route('materias') }}" class="module-card">
-            <span class="module-icon">04</span>
-            <h3>Materias</h3>
-            <p>
-                Visualiza la información de las asignaturas.
-            </p>
-            <strong>Ver materias →</strong>
-        </a>
-
-        <a href="{{ route('pagos') }}" class="module-card">
-            <span class="module-icon">05</span>
-            <h3>Pagos</h3>
-            <p>
-                Consulta movimientos y pagos escolares.
-            </p>
-            <strong>Consultar pagos →</strong>
-        </a>
-
-    </div>
-
-    <div class="notice-soft">
-        Este panel conserva las rutas originales del proyecto.
-        Las cifras se muestran como datos de ejemplo hasta
-        conectar los módulos con la base de datos.
-    </div>
-
-</section>
-
+    @if($user->tieneRol('administrador'))
+        <section class="sa-surface"><div class="sa-page-heading"><h2>Movimientos recientes</h2><a class="btn s" href="{{ route('finanzas.movimientos') }}">Ver historial</a></div><div class="tw"><table><thead><tr><th scope="col">Alumno</th><th scope="col">Concepto</th><th scope="col">Importe</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead><tbody>
+            @forelse($movimientos as $p)
+                <tr><td>{{ $p->nombres }} {{ $p->apellido_paterno }} {{ $p->apellido_materno }}</td><td>{{ $p->concepto }}<small class="sa-line">{{ \Illuminate\Support\Carbon::parse($p->fecha_pago,config('app.timezone'))->setTimezone('America/Monterrey')->format('d/m/Y H:i') }}</small></td><td>${{ number_format($p->importe,2) }}</td><td><span class="sa-status {{ $p->estatus==='Pagado'?'sa-good':($p->estatus==='Cancelado'?'sa-bad':'sa-warning') }}">{{ $p->estatus }}</span></td><td><a class="sa-text-link" href="{{ route('pagos.ficha',$p->id) }}">Ver recibo</a></td></tr>
+            @empty<tr><td colspan="5">No hay movimientos registrados.</td></tr>@endforelse
+        </tbody></table></div></section>
+    @endif
+    @if($user->tieneRol('rh'))<section class="sa-surface"><h2>Personal docente</h2><p>Este panel muestra indicadores de personal. La edición de expedientes sigue reservada al administrador.</p></section>@endif
+</div>
 @endsection

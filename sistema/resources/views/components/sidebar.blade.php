@@ -26,6 +26,7 @@
             ['finanzas.conceptos','Conceptos de cobro',['administrador']],
             ['pagos','Resumen de recaudación',['administrador','cajero']],
         ]],
+        ['Reportes', [['reportes.index','Reportes institucionales',['administrador','direccion']]]],
         ['Usuarios', [
             ['escolar.usuarios','Administrar usuarios',['administrador']],
             ['seguimiento.cuentas','Vincular cuentas escolares',['administrador']],

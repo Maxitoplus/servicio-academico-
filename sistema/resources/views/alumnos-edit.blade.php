@@ -39,7 +39,7 @@
                     <input type="text" name="apellido_materno" value="{{ old('apellido_materno', $alumno->apellido_materno) }}" style="width:100%;">
                 </label>
                 <label>Fecha de Nacimiento
-                    <input type="date" name="fecha_nacimiento" value="{{ old('fecha_nacimiento', $alumno->fecha_nacimiento) }}" style="width:100%;">
+                    <input type="date" name="fecha_nacimiento" max="{{ now('America/Monterrey')->toDateString() }}" value="{{ old('fecha_nacimiento', $alumno->fecha_nacimiento) }}" style="width:100%;">
                 </label>
                 <label>Estatus *
                     <select name="estatus" style="width:100%;">

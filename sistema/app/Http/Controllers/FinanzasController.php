@@ -64,7 +64,7 @@ class FinanzasController extends Controller
             'Pendiente'=>$q->whereRaw('COALESCE(ab.abonado,0) = 0'),
             'Parcial'=>$q->whereRaw('COALESCE(ab.abonado,0) > 0 AND COALESCE(ab.abonado,0) < c.importe'),
             'Pagado'=>$q->whereRaw('COALESCE(ab.abonado,0) >= c.importe'),
-            'Vencido'=>$q->whereDate('c.vence','<',now()->toDateString())->whereRaw('COALESCE(ab.abonado,0) < c.importe'),
+            'Vencido'=>$q->whereDate('c.vence','<',now('America/Monterrey')->toDateString())->whereRaw('COALESCE(ab.abonado,0) < c.importe'),
             default=>null,
         };
         return $q;

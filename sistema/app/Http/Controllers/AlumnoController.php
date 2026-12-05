@@ -217,7 +217,7 @@ class AlumnoController extends Controller
             'nombres' => 'required|string|max:100',
             'apellido_paterno' => 'required|string|max:60',
             'apellido_materno' => 'nullable|string|max:60',
-            'fecha_nacimiento' => 'nullable|date',
+            'fecha_nacimiento' => ['nullable','date_format:Y-m-d','before_or_equal:'.now('America/Monterrey')->toDateString()],
             'foto' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
             'documento' => 'nullable|mimes:pdf|max:5120',
         ]);
@@ -276,7 +276,7 @@ class AlumnoController extends Controller
             'nombres' => 'required|string|max:100',
             'apellido_paterno' => 'required|string|max:60',
             'apellido_materno' => 'nullable|string|max:60',
-            'fecha_nacimiento' => 'nullable|date',
+            'fecha_nacimiento' => ['nullable','date_format:Y-m-d','before_or_equal:'.now('America/Monterrey')->toDateString()],
             'estatus' => 'required|in:Activo,Baja,Egresado',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
             'documento' => 'nullable|mimes:pdf|max:5120',

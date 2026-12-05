@@ -18,6 +18,7 @@
         'resources/js/app.js'
     ])
 
+    @include('components.identidad-visual')
 </head>
 
 <body>
@@ -52,10 +53,10 @@
                         {{ (auth()->user()?->nombre_rol ?? 'Sin rol') }}
                     </span>
 
-                    <a href="{{ route('logout') }}"
-                       class="logout-link">
-                        Salir
-                    </a>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button type="submit" class="logout-link">Salir</button>
+                    </form>
 
                 </div>
 

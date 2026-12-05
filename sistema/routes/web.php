@@ -31,6 +31,9 @@ Route::middleware([
     Route::get('/', [DashboardController::class, 'index'])
         ->name('home');
 
+    Route::get('/reportes', [\App\Http\Controllers\ReporteController::class, 'index'])
+        ->middleware(RoleMiddleware::class.':administrador,direccion')->name('reportes.index');
+
     // Rutas CRUD Alumnos con subida de archivos (SCRUM-22)
     Route::get('/alumnos', [AlumnoController::class, 'index'])
         ->middleware(RoleMiddleware::class.':administrador,secretaria')
