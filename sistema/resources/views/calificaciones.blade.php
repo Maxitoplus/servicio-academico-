@@ -75,13 +75,12 @@
             <div class="calif-campo">
                 <label for="periodo">Periodo</label>
 
-                <input type="text"
-                    name="periodo"
-                    id="periodo"
-                    maxlength="30"
-                    value="{{ old('periodo') }}"
-                    placeholder="Ej. Bimestre 1"
-                    required>
+                <select name="periodo" id="periodo" required>
+                    <option value="">Selecciona un periodo</option>
+                    @foreach(config('calificaciones.periodos') as $opcion)
+                        <option value="{{ $opcion }}" @selected(old('periodo')===$opcion)>{{ $opcion }}</option>
+                    @endforeach
+                </select>
             </div>
 
             <div class="calif-campo">

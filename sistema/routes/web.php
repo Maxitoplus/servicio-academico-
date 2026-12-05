@@ -46,6 +46,7 @@ Route::middleware([
 
     Route::get('/alumnos/nuevo', [AlumnoController::class, 'create'])->middleware(RoleMiddleware::class.':administrador,secretaria')->name('alumnos.create');
     Route::get('/alumnos/{alumno}/expediente', [AlumnoController::class, 'show'])->middleware(RoleMiddleware::class.':administrador,secretaria')->name('alumnos.show');
+    Route::get('/alumnos/{alumno}/archivo/{tipo}', [AlumnoController::class,'archivo'])->whereIn('tipo',['foto','documento'])->middleware(RoleMiddleware::class.':administrador,secretaria')->name('alumnos.archivo');
 
     Route::post('/alumnos', [AlumnoController::class, 'store'])
         ->middleware(RoleMiddleware::class.':administrador,secretaria')

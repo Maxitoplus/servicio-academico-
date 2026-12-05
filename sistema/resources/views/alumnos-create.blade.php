@@ -18,6 +18,11 @@
         @csrf
 
         <div class="alumnos-formulario">
+            <div class="alumno-campo">
+                <label for="curp">CURP *</label>
+                <input id="curp" name="curp" maxlength="18" minlength="18" required value="{{ old('curp') }}" style="text-transform:uppercase">
+                <small>18 caracteres de la CURP del alumno.</small>
+            </div>
 
             <div class="alumno-campo">
 

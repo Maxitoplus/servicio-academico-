@@ -11,7 +11,6 @@ use Illuminate\Database\UniqueConstraintViolationException;
 class SeguimientoController extends Controller
 {
     private const DIAS = [1=>'Lunes',2=>'Martes',3=>'Miércoles',4=>'Jueves',5=>'Viernes'];
-    private const PERIODOS = ['Bimestre 1','Bimestre 2','Bimestre 3','Bimestre 4','Bimestre 5'];
 
     private function error(string $campo, string $mensaje): never {
         throw ValidationException::withMessages([$campo=>$mensaje]);
@@ -58,14 +57,15 @@ class SeguimientoController extends Controller
         $d=$request->validate(['grupo_materia_id'=>'required|integer|exists:grupo_materias,id','dia'=>'required|integer|between:1,5','inicio'=>'required|date_format:H:i','fin'=>'required|date_format:H:i|after:inicio','aula'=>'nullable|string|max:50']);
         try {
             DB::transaction(function() use($d) {
+                DB::table('ciclos_escolares')->where('activo',true)->orderBy('id')->lockForUpdate()->get();
                 $prev=DB::table('grupo_materias')->find($d['grupo_materia_id']); abort_unless($prev,404);
                 $g=DB::table('grupos')->where('id',$prev->grupo_id)->lockForUpdate()->first(); abort_unless($g,404);
                 $gm=DB::table('grupo_materias')->where('id',$prev->id)->lockForUpdate()->first(); abort_unless($gm,404);
                 if (!$gm->docente_id || !DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->where('activo',true)->exists() || !DB::table('materias')->where('id',$gm->materia_id)->where('activa',true)->exists()) $this->error('grupo_materia_id','Selecciona una materia activa con docente en un ciclo activo.');
                 $doc=DB::table('docentes')->where('id',$gm->docente_id)->lockForUpdate()->first();
                 if (!$doc || $doc->estatus!=='Activo') $this->error('grupo_materia_id','El docente debe estar activo.');
-                $ocupado=DB::table('horarios as h')->join('grupo_materias as gm','gm.id','=','h.grupo_materia_id')->join('grupos as g','g.id','=','gm.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('c.activo',true)->where('h.dia',$d['dia'])->where('h.inicio','<',$d['fin'].':00')->where('h.fin','>',$d['inicio'].':00')->where(function($q)use($gm){$q->where('gm.grupo_id',$gm->grupo_id)->orWhere('gm.docente_id',$gm->docente_id);})->select('h.id')->lockForUpdate()->first();
-                if ($ocupado) $this->error('inicio','El grupo o el docente ya tiene clase en ese horario.');
+                $ocupado=DB::table('horarios as h')->join('grupo_materias as gm','gm.id','=','h.grupo_materia_id')->join('grupos as g','g.id','=','gm.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('c.activo',true)->where('h.dia',$d['dia'])->where('h.inicio','<',$d['fin'].':00')->where('h.fin','>',$d['inicio'].':00')->where(function($q)use($gm,$d){$q->where('gm.grupo_id',$gm->grupo_id)->orWhere('gm.docente_id',$gm->docente_id); if (!empty($d['aula'])) $q->orWhere('h.aula',$d['aula']);})->select('h.id')->lockForUpdate()->first();
+                if ($ocupado) $this->error('inicio','El grupo, el docente o el aula ya está ocupado en ese horario.');
                 $horarioId=DB::table('horarios')->insertGetId($d+['created_at'=>now(),'updated_at'=>now()]); \App\Services\Bitacora::registrar('horario.creado','horarios',$horarioId,['grupo_materia_id'=>$d['grupo_materia_id'],'dia'=>$d['dia'],'inicio'=>$d['inicio'],'fin'=>$d['fin']]);
             },3);
         } catch (UniqueConstraintViolationException $e) { $this->error('inicio','El horario ya existe.'); }
@@ -100,14 +100,14 @@ class SeguimientoController extends Controller
     }
     public function grupoDocente(Request $request,int $id) {
         $gm=$this->asignacionDocente($request,$id);
-        $periodos=self::PERIODOS;
+        $periodos=config('calificaciones.periodos');
         $d=$request->validate(['periodo'=>['nullable',Rule::in($periodos)]]); $periodo=$d['periodo']??$periodos[0];
         $alumnos=DB::table('inscripciones as i')->join('alumnos as a','a.id','=','i.alumno_id')->leftJoin('calificaciones as ca',function($j)use($gm,$periodo){$j->on('ca.inscripcion_id','=','i.id')->where('ca.grupo_materia_id',$gm->id)->where('ca.periodo',$periodo);})->where('i.grupo_id',$gm->grupo_id)->where('i.estatus','Activa')->where('a.estatus','Activo')->select('i.id','a.matricula','a.nombres','a.apellido_paterno','a.apellido_materno','ca.calificacion','ca.observaciones')->orderBy('a.apellido_paterno')->paginate(20)->withQueryString();
         return $this->vista('grupo-docente',compact('gm','alumnos','periodos','periodo'));
     }
     public function guardarNota(Request $request,int $id) {
         $gm=$this->asignacionDocente($request,$id);
-        $d=$request->validate(['inscripcion_id'=>'required|integer','periodo'=>['required',Rule::in(self::PERIODOS)],'calificacion'=>'required|numeric|decimal:0,2|between:0,10','observaciones'=>'nullable|string|max:500']);
+        $d=$request->validate(['inscripcion_id'=>'required|integer','periodo'=>['required',Rule::in(config('calificaciones.periodos'))],'calificacion'=>['required','numeric','decimal:0,2','between:'.config('calificaciones.minima').','.config('calificaciones.maxima')],'observaciones'=>'nullable|string|max:500']);
         try {
             DB::transaction(function()use($request,$gm,$d){
                 DB::table('grupos')->where('id',$gm->grupo_id)->lockForUpdate()->first();

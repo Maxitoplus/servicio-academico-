@@ -76,6 +76,7 @@ class CalificacionController extends Controller
                 'g.nombre_grupo',
                 'c.nombre as ciclo'
             )
+            ->where('i.estatus','Activa')->where('a.estatus','Activo')->where('c.activo',true)
             ->orderBy('a.matricula')
             ->get();
 
@@ -91,6 +92,7 @@ class CalificacionController extends Controller
                 'g.nombre_grupo',
                 'c.nombre as ciclo'
             )
+            ->where('m.activa',true)->where('c.activo',true)
             ->orderBy('m.nombre')
             ->get();
 
@@ -116,7 +118,7 @@ class CalificacionController extends Controller
         $datos = $request->validate([
             'inscripcion_id' => 'required|integer|exists:inscripciones,id',
             'grupo_materia_id' => 'required|integer|exists:grupo_materias,id',
-            'periodo' => 'required|string|max:30',
+            'periodo' => ['required',\Illuminate\Validation\Rule::in(config('calificaciones.periodos'))],
             'calificacion' => [
                 'required',
                 'numeric',
@@ -161,6 +163,11 @@ class CalificacionController extends Controller
 
         try {
             DB::transaction(function() use($datos) {
+                $i=DB::table('inscripciones')->where('id',$datos['inscripcion_id'])->lockForUpdate()->first();
+                $gm=DB::table('grupo_materias')->where('id',$datos['grupo_materia_id'])->lockForUpdate()->first();
+                if (!$i || !$gm || $i->estatus!=='Activa' || (int)$i->grupo_id!==(int)$gm->grupo_id || !DB::table('alumnos')->where('id',$i->alumno_id)->where('estatus','Activo')->exists() || !DB::table('materias')->where('id',$gm->materia_id)->where('activa',true)->exists() || !DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$i->grupo_id)->where('c.activo',true)->exists()) {
+                    throw ValidationException::withMessages(['inscripcion_id'=>'La inscripción, alumno, materia y ciclo deben estar activos y pertenecer al mismo grupo.']);
+                }
                 $nota=Calificacion::create($datos);
                 \App\Services\Bitacora::registrar('calificacion.registrada','calificaciones',$nota->id,['inscripcion_id'=>$nota->inscripcion_id,'grupo_materia_id'=>$nota->grupo_materia_id,'periodo'=>$nota->periodo,'calificacion'=>$nota->calificacion]);
             });

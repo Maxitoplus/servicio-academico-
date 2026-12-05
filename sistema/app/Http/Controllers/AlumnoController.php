@@ -7,6 +7,11 @@ use App\Models\Grupo;
 use App\Models\CicloEscolar;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use App\Services\Bitacora;
 
 class AlumnoController extends Controller
 {
@@ -228,136 +233,117 @@ class AlumnoController extends Controller
         }
     }
 
-    // Registrar alumno
+    private function datosAlumno(Request $request, ?Alumno $alumno = null): array
+    {
+        if ($request->filled('curp') && is_string($request->input('curp'))) {
+            $request->merge(['curp' => strtoupper(trim($request->input('curp')))]);
+        }
+        $matricula = Rule::unique('alumnos','matricula');
+        $curp = Rule::unique('alumnos','curp');
+        if ($alumno) {
+            $matricula->ignore($alumno->id);
+            $curp->ignore($alumno->id);
+        }
+        return $request->validate([
+            'matricula' => ['required','string','max:20',$matricula],
+            'curp' => [(!$alumno || $alumno->curp) ? 'required' : 'nullable','string','size:18','regex:/^[A-Z]{4}[0-9]{6}[HMX][A-Z]{5}[A-Z0-9][0-9]$/D',$curp],
+            'nombres' => 'required|string|max:100',
+            'apellido_paterno' => 'required|string|max:60',
+            'apellido_materno' => 'nullable|string|max:60',
+            'fecha_nacimiento' => ['nullable','date_format:Y-m-d','before_or_equal:'.now('America/Monterrey')->toDateString()],
+            'estatus' => $alumno ? 'required|in:Activo,Baja,Egresado' : 'prohibited',
+            'foto' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
+            'documento' => 'nullable|file|mimes:pdf|max:5120',
+        ], ['curp.regex'=>'La CURP debe tener una estructura válida de 18 caracteres.', 'curp.unique'=>'La CURP ya está registrada.']);
+    }
+
+    private function guardarAlumno(Request $request, ?Alumno $alumno = null): Alumno
+    {
+        $datos = $this->datosAlumno($request,$alumno);
+        unset($datos['foto'],$datos['documento']);
+        if (!$alumno) $datos['estatus'] = 'Activo';
+        $nuevos = [];
+        $anteriores = [];
+        try {
+            foreach (['foto'=>'fotos','documento'=>'documentos'] as $campo=>$carpeta) {
+                if ($request->hasFile($campo)) {
+                    $path = $request->file($campo)->store('alumnos/'.$carpeta,'local');
+                    if (!$path) throw ValidationException::withMessages([$campo=>'No fue posible guardar el archivo.']);
+                    $nuevos[$campo.'_path'] = $path;
+                }
+            }
+            $resultado = DB::transaction(function () use ($alumno,$datos,$nuevos,&$anteriores) {
+                $actual = $alumno ? Alumno::query()->lockForUpdate()->findOrFail($alumno->id) : new Alumno();
+                if ($alumno && ($datos['estatus'] ?? 'Activo') !== 'Activo' && $actual->inscripciones()->where('estatus','Activa')->exists()) {
+                    throw ValidationException::withMessages(['estatus'=>'Cierra las inscripciones activas antes de dar de baja o egresar al alumno.']);
+                }
+                if ($alumno && $actual->curp && empty($datos['curp'])) {
+                    throw ValidationException::withMessages(['curp'=>'No se puede retirar una CURP registrada.']);
+                }
+                foreach ($nuevos as $campo=>$path) {
+                    if ($actual->{$campo}) $anteriores[$campo] = $actual->{$campo};
+                }
+                $actual->fill($datos + $nuevos);
+                $campos = array_keys($actual->getDirty());
+                $actual->save();
+                Bitacora::registrar($alumno?'alumno.actualizado':'alumno.creado','alumnos',$actual->id,['campos'=>$campos]);
+                return $actual;
+            },3);
+        } catch (\Throwable $e) {
+            foreach ($nuevos as $path) Storage::disk('local')->delete($path);
+            if ($e instanceof UniqueConstraintViolationException) throw ValidationException::withMessages(['registro'=>'La matrícula o CURP ya pertenece a otro alumno.']);
+            throw $e;
+        }
+        foreach ($anteriores as $campo=>$path) {
+            // Retirar únicamente archivos propios, sin borrar un archivo aún referenciado.
+            if (str_starts_with($path,'alumnos/') && !Alumno::where('foto_path',$path)->orWhere('documento_path',$path)->exists()) {
+                Storage::disk('local')->delete($path);
+            }
+        }
+        return $resultado;
+    }
+
     public function store(Request $request)
     {
-        $request->validate([
-            'matricula' => 'required|string|max:20|unique:alumnos,matricula',
-            'nombres' => 'required|string|max:100',
-            'apellido_paterno' => 'required|string|max:60',
-            'apellido_materno' => 'nullable|string|max:60',
-            'fecha_nacimiento' => ['nullable','date_format:Y-m-d','before_or_equal:'.now('America/Monterrey')->toDateString()],
-            'foto' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
-            'documento' => 'nullable|mimes:pdf|max:5120',
-        ]);
-
-        $datos = $request->only([
-            'matricula',
-            'nombres',
-            'apellido_paterno',
-            'apellido_materno',
-            'fecha_nacimiento'
-        ]);
-
-        $datos['estatus'] = 'Activo';
-
-        if ($request->hasFile('foto')) {
-
-            $datos['foto_path'] = $request
-                ->file('foto')
-                ->store('alumnos/fotos', 'public');
-        }
-
-        if ($request->hasFile('documento')) {
-
-            $datos['documento_path'] = $request
-                ->file('documento')
-                ->store('alumnos/documentos', 'public');
-        }
-
-        Alumno::create($datos);
-
-        return redirect()
-            ->route('alumnos')
-            ->with(
-                'exito',
-                'Alumno registrado correctamente.'
-            );
+        $this->guardarAlumno($request);
+        return redirect()->route('alumnos')->with('exito','Alumno registrado correctamente.');
     }
 
-    // Formulario de edicion
     public function edit(Alumno $alumno)
     {
-        return view(
-            'alumnos-edit',
-            compact('alumno')
-        );
+        return response()->view('alumnos-edit',compact('alumno'))->header('Cache-Control','private, no-store');
     }
 
-    // Actualizar alumno
-    public function update(
-        Request $request,
-        Alumno $alumno
-    ) {
-
-        $request->validate([
-            'matricula' => 'required|string|max:20|unique:alumnos,matricula,' . $alumno->id,
-            'nombres' => 'required|string|max:100',
-            'apellido_paterno' => 'required|string|max:60',
-            'apellido_materno' => 'nullable|string|max:60',
-            'fecha_nacimiento' => ['nullable','date_format:Y-m-d','before_or_equal:'.now('America/Monterrey')->toDateString()],
-            'estatus' => 'required|in:Activo,Baja,Egresado',
-            'foto' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
-            'documento' => 'nullable|mimes:pdf|max:5120',
-        ]);
-
-        $datos = $request->only([
-            'matricula',
-            'nombres',
-            'apellido_paterno',
-            'apellido_materno',
-            'fecha_nacimiento',
-            'estatus'
-        ]);
-
-        if ($request->hasFile('foto')) {
-
-            if ($alumno->foto_path) {
-
-                Storage::disk('public')
-                    ->delete($alumno->foto_path);
-            }
-
-            $datos['foto_path'] = $request
-                ->file('foto')
-                ->store('alumnos/fotos', 'public');
-        }
-
-        if ($request->hasFile('documento')) {
-
-            if ($alumno->documento_path) {
-
-                Storage::disk('public')
-                    ->delete($alumno->documento_path);
-            }
-
-            $datos['documento_path'] = $request
-                ->file('documento')
-                ->store('alumnos/documentos', 'public');
-        }
-
-        $alumno->update($datos);
-
-        return redirect()
-            ->route('alumnos')
-            ->with(
-                'exito',
-                'Expediente actualizado correctamente.'
-            );
+    public function update(Request $request, Alumno $alumno)
+    {
+        $this->guardarAlumno($request,$alumno);
+        return redirect()->route('alumnos.show',$alumno)->with('exito','Expediente actualizado correctamente.');
     }
 
-    // Baja logica
     public function bajaLogica(Alumno $alumno)
     {
-        $alumno->update([
-            'estatus' => 'Baja'
-        ]);
+        DB::transaction(function () use ($alumno) {
+            $actual = Alumno::query()->lockForUpdate()->findOrFail($alumno->id);
+            if ($actual->inscripciones()->where('estatus','Activa')->exists()) {
+                throw ValidationException::withMessages(['estatus'=>'Cierra las inscripciones activas antes de dar de baja al alumno.']);
+            }
+            if ($actual->estatus !== 'Baja') {
+                $actual->update(['estatus'=>'Baja']);
+                Bitacora::registrar('alumno.baja','alumnos',$actual->id);
+            }
+        },3);
+        return redirect()->route('alumnos')->with('exito','El alumno fue dado de baja lógica.');
+    }
 
-        return redirect()
-            ->route('alumnos')
-            ->with(
-                'exito',
-                'El alumno fue dado de baja lógica.'
-            );
+    public function archivo(Alumno $alumno, string $tipo)
+    {
+        $campo = match($tipo) {'foto'=>'foto_path','documento'=>'documento_path',default=>abort(404)};
+        $path = $alumno->{$campo};
+        $patron = $tipo === 'foto' ? '~^alumnos/fotos/[A-Za-z0-9_-]+\.(jpg|jpeg|png)$~iD' : '~^alumnos/documentos/[A-Za-z0-9_-]+\.pdf$~iD';
+        abort_unless(is_string($path) && preg_match($patron,$path) && Storage::disk('local')->exists($path),404);
+        $mime = $tipo === 'documento' ? 'application/pdf' : (str_ends_with(strtolower($path),'.png')?'image/png':'image/jpeg');
+        return Storage::disk('local')->download($path, $tipo.'-'.$alumno->id.'.'.pathinfo($path,PATHINFO_EXTENSION), [
+            'Content-Type'=>$mime,'Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff',
+        ]);
     }
 }
