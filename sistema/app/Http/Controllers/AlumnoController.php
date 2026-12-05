@@ -147,7 +147,10 @@ class AlumnoController extends Controller
         if ($estadoFinanciero === 'sin_cargos') $query->whereDoesntHave('inscripciones',$tieneCargos);
 
         // Paginacion real de 10 registros
-        $alumnos = $query
+        $alumnos = $query->with([
+            'inscripciones' => fn($q) => $q->where('estatus','Activa')->whereHas('grupo',fn($g)=>$g->whereIn('ciclo_escolar_id',CicloEscolar::query()->where('activo',true)->select('id')))->orderByDesc('fecha_inscripcion')->orderByDesc('id')->with('grupo'),
+            'tutores' => fn($q) => $q->where('alumno_tutor.es_principal',true),
+        ])
             ->orderBy('apellido_paterno')
             ->orderBy('apellido_materno')
             ->orderBy('nombres')
@@ -176,6 +179,22 @@ class AlumnoController extends Controller
             'alumnosActivos',
             'alumnosBaja'
         ));
+    }
+
+    public function create()
+    {
+        return view('alumnos-create');
+    }
+
+    public function show(Alumno $alumno)
+    {
+        $alumno->load(['tutores']);
+        $inscripciones = \Illuminate\Support\Facades\DB::table('inscripciones as i')
+            ->join('grupos as g','g.id','=','i.grupo_id')
+            ->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')
+            ->where('i.alumno_id',$alumno->id)->select('i.id','i.estatus','i.fecha_inscripcion','g.grado','g.nombre_grupo','c.nombre as ciclo')
+            ->orderByDesc('c.fecha_inicio')->orderByDesc('i.id')->get();
+        return response()->view('alumnos-show',compact('alumno','inscripciones'))->header('Cache-Control','private, no-store');
     }
 
     // Buscar todas las palabras del nombre completo

@@ -9,11 +9,11 @@
 
     <style>
         :root {
-            --bg: #f4f6f8;
-            --surface: #fff;
+            --bg: #E3E7ED;
+            --surface: #F0F2F5;
             --text: #1b2733;
-            --line: #d5dce3;
-            --brand: #1f5f8b;
+            --line: #AAB5C3;
+            --brand: #405D91;
             --brand-ink: #fff;
         }
 

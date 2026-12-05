@@ -57,6 +57,12 @@ class ControlEscolarController extends Controller
             ], DB::table('grupo_materias as x')->join('grupos as g','g.id','=','x.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->join('materias as m','m.id','=','x.materia_id')->leftJoin('docentes as d','d.id','=','x.docente_id')->select('x.id','g.grado','g.nombre_grupo','c.nombre as ciclo','m.nombre as materia','d.nombres','d.apellidos'), ['grado'=>'Grado','nombre_grupo'=>'Grupo','ciclo'=>'Ciclo','materia'=>'Materia','nombres'=>'Docente','apellidos'=>'Apellidos']],
             default => abort(404),
         };
+        if ($modo === 'usuarios') {
+            $f = $request->validate(['buscar'=>'nullable|string|max:120','rol'=>'nullable|in:'.implode(',',self::ROLES),'activo'=>'nullable|in:0,1']);
+            if (!empty($f['buscar'])) $query->where(fn($q)=>$q->where('name','like','%'.$f['buscar'].'%')->orWhere('email','like','%'.$f['buscar'].'%'));
+            if (!empty($f['rol'])) $query->where('rol',$f['rol']);
+            if (isset($f['activo'])) $query->where('activo',(int)$f['activo']);
+        }
         // Nunca se consultan contraseñas ni secretos 2FA para la vista.
         $registros = $query->orderByDesc('id')->paginate(15)->withQueryString();
         return response()->view('control-escolar.index', compact('modo','titulo','campos','registros','columnas','o'))->header('Cache-Control','private, no-store');

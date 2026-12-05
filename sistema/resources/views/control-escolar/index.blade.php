@@ -31,6 +31,14 @@
     </form>
     </details>
 </section>
+@if($modo==='usuarios')
+<section class="card"><form method="GET" action="{{ route('escolar.usuarios') }}">
+    <div class="sa-fields"><div class="sa-field"><label for="buscar-usuario">Buscar usuario</label><input id="buscar-usuario" name="buscar" value="{{ request('buscar') }}" maxlength="120" placeholder="Nombre o correo"></div>
+    <div class="sa-field"><label for="rol-filtro">Rol</label><select id="rol-filtro" name="rol"><option value="">Todos los roles</option>@foreach($campos['rol']['options'] as $clave=>$label)<option value="{{ $clave }}" @selected(request('rol')===$clave)>{{ (new \App\Models\User(['rol'=>$clave]))->nombre_rol }}</option>@endforeach</select></div>
+    <div class="sa-field"><label for="estado-filtro">Estado</label><select id="estado-filtro" name="activo"><option value="">Todos</option><option value="1" @selected(request('activo')==='1')>Activo</option><option value="0" @selected(request('activo')==='0')>Inactivo</option></select></div></div>
+    <div class="sa-actions"><button class="btn p">Buscar</button><a class="btn s" href="{{ route('escolar.usuarios') }}">Limpiar</a></div>
+</form></section>
+@endif
 <section class="card tw ce-table">
     @php
         $encabezados = match($modo) {
@@ -52,7 +60,7 @@
                 $grupo = isset($r->grado, $r->nombre_grupo) ? $r->grado.'° '.$r->nombre_grupo : '';
                 $docente = trim(($r->nombres ?? '').' '.($r->apellidos ?? ''));
                 $celdas = match($modo) {
-                    'usuarios' => [[$r->name,$r->email],[$r->rol],[$r->activo ? 'Activo' : 'Inactivo']],
+                    'usuarios' => [[$r->name,$r->email],[(new \App\Models\User(['rol'=>$r->rol]))->nombre_rol],[$r->activo ? 'Activo' : 'Inactivo']],
                     'tutores' => [[trim($r->nombres.' '.$r->apellido_paterno.' '.($r->apellido_materno ?? ''))],[$r->telefono ?? 'Sin teléfono',$r->email ?? ''],[$r->cuenta ?? 'Sin vincular']],
                     'vinculos' => [[$r->alumno,$r->matricula],[$r->tutor.' '.$r->apellido_paterno],[$r->parentesco ?? '—'],[$r->es_principal ? 'Sí' : 'No']],
                     'inscripciones' => [[$r->nombres.' '.$r->apellido_paterno,$r->matricula],[$grupo,$r->ciclo],[$r->fecha_inscripcion],[$r->estatus]],
@@ -63,10 +71,11 @@
             @endphp
             <tr>
                 @foreach($celdas as $celda)
-                    <td><span class="sa-cell-main">{{ $celda[0] }}</span>@if(!empty($celda[1]))<span class="sa-cell-sub">{{ $celda[1] }}</span>@endif</td>
+                    <td>@if($modo==='usuarios' && $loop->index===2)<span class="sa-status {{ $r->activo ? 'sa-status-active' : 'sa-status-inactive' }}">{{ $celda[0] }}</span>@else<span class="sa-cell-main">{{ $celda[0] }}</span>@endif
+                    @if(!empty($celda[1]))<span class="sa-cell-sub">{{ $celda[1] }}</span>@endif</td>
                 @endforeach
                 @if($modo==='usuarios')
-                    <td>@if($r->id!=auth()->id() && $r->rol!=='administrador')<form method="POST" action="{{ route('escolar.usuarios.estado',$r->id) }}" onsubmit="return confirm('¿Cambiar el estado de esta cuenta?')">@csrf @method('PATCH')<input type="hidden" name="activo" value="{{ $r->activo ? 0 : 1 }}"><button class="btn s">{{ $r->activo ? 'Desactivar' : 'Activar' }}</button></form>@else Protegida @endif</td>
+                    <td><div class="sa-actions sa-user-actions">@if($r->id!=auth()->id() && $r->rol!=='administrador')<a class="btn s" href="{{ route('escolar.usuarios.edit',$r->id) }}">Editar</a><form method="POST" action="{{ route('escolar.usuarios.estado',$r->id) }}" onsubmit="return confirm('¿Cambiar el estado de esta cuenta?')">@csrf @method('PATCH')<input type="hidden" name="activo" value="{{ $r->activo ? 0 : 1 }}"><button class="btn s">{{ $r->activo ? 'Desactivar' : 'Activar' }}</button></form>@else <span class="sa-prose">Cuenta protegida</span> @endif</div></td>
                 @elseif($modo==='tutores')
                     <td>@if(!$r->cuenta && $o['cuentasTutor'])<form method="POST" action="{{ route('escolar.tutores.cuenta',$r->id) }}" class="ce-field">@csrf @method('PATCH')<select name="user_id" required aria-label="Cuenta de tutor"><option value="">Cuenta de acceso</option>@foreach($o['cuentasTutor'] as $id=>$email)<option value="{{ $id }}">{{ $email }}</option>@endforeach</select><button class="btn s">Vincular cuenta</button></form>@else — @endif</td>
                 @elseif($modo==='vinculos')

@@ -44,6 +44,9 @@ Route::middleware([
         ->middleware(RoleMiddleware::class.':administrador,secretaria')
         ->name('alumnos');
 
+    Route::get('/alumnos/nuevo', [AlumnoController::class, 'create'])->middleware(RoleMiddleware::class.':administrador,secretaria')->name('alumnos.create');
+    Route::get('/alumnos/{alumno}/expediente', [AlumnoController::class, 'show'])->middleware(RoleMiddleware::class.':administrador,secretaria')->name('alumnos.show');
+
     Route::post('/alumnos', [AlumnoController::class, 'store'])
         ->middleware(RoleMiddleware::class.':administrador,secretaria')
         ->name('alumnos.store');
@@ -158,6 +161,9 @@ Route::middleware([
         ->defaults('modo', 'asignaciones-materias')->middleware(RoleMiddleware::class.':administrador')->name('escolar.asignaciones-materias');
     Route::post('/asignaciones-materias', [\App\Http\Controllers\ControlEscolarController::class, 'store'])
         ->defaults('modo', 'asignaciones-materias')->middleware(RoleMiddleware::class.':administrador')->name('escolar.asignaciones-materias.store');
+    Route::get('/usuarios/{usuario}/editar', [\App\Http\Controllers\UsuarioController::class, 'edit'])->middleware([RoleMiddleware::class.':administrador','password.confirm'])->name('escolar.usuarios.edit');
+    Route::put('/usuarios/{usuario}', [\App\Http\Controllers\UsuarioController::class, 'update'])->middleware([RoleMiddleware::class.':administrador','password.confirm'])->name('escolar.usuarios.update');
+
     Route::patch('/usuarios/{id}/estado', [\App\Http\Controllers\ControlEscolarController::class, 'estadoUsuario'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('escolar.usuarios.estado');
     Route::patch('/tutores/{id}/cuenta', [\App\Http\Controllers\ControlEscolarController::class, 'cuentaTutor'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.tutores.cuenta');
     Route::patch('/inscripciones/{id}/baja', [\App\Http\Controllers\ControlEscolarController::class, 'bajaInscripcion'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.inscripciones.baja');
