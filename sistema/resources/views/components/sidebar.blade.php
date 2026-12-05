@@ -19,10 +19,15 @@
             ['escolar.asignaciones-materias','Materias por grupo',['administrador']],
         ]],
         ['Calificaciones', [['calificaciones','Calificaciones',['administrador']]]],
-        ['Pagos', [['pagos','Pagos',['administrador','cajero']]]],
+        ['Finanzas', [
+            ['finanzas.index','Cargos y cobros',['administrador','cajero']],
+            ['finanzas.movimientos','Historial de pagos',['administrador','cajero']],
+            ['finanzas.conceptos','Conceptos de cobro',['administrador']],
+            ['pagos','Resumen de recaudación',['administrador','cajero']],
+        ]],
         ['Usuarios', [['escolar.usuarios','Usuarios',['administrador']]]],
     ];
-    $esActualMenu = fn($nombre) => request()->routeIs($nombre, $nombre.'.*') || ($nombre==='pagos' && request()->routeIs('ficha'));
+    $esActualMenu = fn($nombre) => request()->routeIs($nombre, $nombre.'.*') || ($nombre==='finanzas.index' && request()->routeIs('finanzas.cargos.*','finanzas.pagos.*','finanzas.exportar')) || ($nombre==='pagos' && request()->routeIs('ficha'));
 @endphp
 <div class="sa-menu-shell">
     <a class="sa-menu-brand" href="{{ route('home') }}">

@@ -201,12 +201,15 @@
 
 <div class="alumno-campo">
 
-<label for="filtroFinanciero">Estado financiero (historial)</label>
+<label for="filtroFinanciero">Estado financiero (todos los ciclos)</label>
 
 <select name="estado_financiero" id="filtroFinanciero">
 
     <option value="">Todos los estados</option>
 
+    <option value="con_adeudo" @selected(request('estado_financiero')==='con_adeudo')>Con adeudo</option>
+    <option value="al_corriente" @selected(request('estado_financiero')==='al_corriente')>Al corriente (con cargos)</option>
+    <option value="sin_cargos" @selected(request('estado_financiero')==='sin_cargos')>Sin cargos asignados</option>
     <option value="con_pagos"
         @selected(request('estado_financiero') === 'con_pagos')>
         Con pagos registrados

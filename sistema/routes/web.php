@@ -80,6 +80,18 @@ Route::middleware([
         ->middleware(RoleMiddleware::class.':administrador,cajero')
         ->name('pagos.pdf');
 
+    Route::get('/finanzas', [\App\Http\Controllers\FinanzasController::class,'index'])->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.index');
+    Route::get('/finanzas/conceptos', [\App\Http\Controllers\FinanzasController::class,'conceptos'])->middleware(RoleMiddleware::class.':administrador')->name('finanzas.conceptos');
+    Route::post('/finanzas/conceptos', [\App\Http\Controllers\FinanzasController::class,'crearConcepto'])->middleware(RoleMiddleware::class.':administrador')->name('finanzas.conceptos.store');
+    Route::patch('/finanzas/conceptos/{id}', [\App\Http\Controllers\FinanzasController::class,'actualizarConcepto'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('finanzas.conceptos.update');
+    Route::post('/finanzas/cargos', [\App\Http\Controllers\FinanzasController::class,'crearCargo'])->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.cargos.store');
+    Route::get('/finanzas/cargos/{id}', [\App\Http\Controllers\FinanzasController::class,'verCargo'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.cargos.ver');
+    Route::get('/finanzas/cargos/{id}/pdf', [\App\Http\Controllers\FinanzasController::class,'fichaCargo'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.cargos.ficha');
+    Route::post('/finanzas/cargos/{id}/pagar', [\App\Http\Controllers\FinanzasController::class,'registrarPago'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.pagos.store');
+    Route::patch('/finanzas/pagos/{id}/cancelar', [\App\Http\Controllers\FinanzasController::class,'cancelarPago'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('finanzas.pagos.cancelar');
+    Route::get('/finanzas/movimientos', [\App\Http\Controllers\FinanzasController::class,'movimientos'])->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.movimientos');
+    Route::get('/finanzas/exportar', [\App\Http\Controllers\FinanzasController::class,'exportar'])->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.exportar');
+
     Route::get('/tutor', [\App\Http\Controllers\TutorController::class, 'index'])
         ->middleware(RoleMiddleware::class.':tutor')
         ->name('tutor.index');
@@ -172,4 +184,3 @@ Route::middleware([
         ->name('ciclos.update');
 
 });
-

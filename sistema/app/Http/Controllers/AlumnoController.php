@@ -18,7 +18,7 @@ class AlumnoController extends Controller
             'nombre' => 'nullable|string|max:220',
             'estatus' => 'nullable|in:Activo,Baja,Egresado',
             'grado' => 'nullable|integer|min:1|max:6',
-            'estado_financiero' => 'nullable|in:con_pagos,sin_pagos_exitosos,sin_movimientos',
+            'estado_financiero' => 'nullable|in:con_pagos,sin_pagos_exitosos,sin_movimientos,con_adeudo,al_corriente,sin_cargos',
             'grupo' => 'nullable|string|max:10',
             'ciclo_escolar_id' => 'nullable|integer|exists:ciclos_escolares,id',
         ]);
@@ -128,6 +128,23 @@ class AlumnoController extends Controller
         if ($estadoFinanciero === 'sin_movimientos') {
             $query->whereDoesntHave('inscripciones.pagos');
         }
+
+        // Saldos reales: únicamente cargos expresamente asignados.
+        $cargoConSaldo = function ($inscripcion) {
+            $inscripcion->whereExists(function ($cargo) {
+                $cargo->selectRaw('1')->from('cargos_escolares as ce')
+                    ->whereColumn('ce.inscripcion_id','inscripciones.id')
+                    ->whereRaw("ce.importe > (SELECT COALESCE(SUM(p.importe),0) FROM pagos p WHERE p.cargo_id=ce.id AND p.estatus=?)", ['Pagado']);
+            });
+        };
+        $tieneCargos = function ($inscripcion) {
+            $inscripcion->whereExists(function ($cargo) {
+                $cargo->selectRaw('1')->from('cargos_escolares as ce')->whereColumn('ce.inscripcion_id','inscripciones.id');
+            });
+        };
+        if ($estadoFinanciero === 'con_adeudo') $query->whereHas('inscripciones',$cargoConSaldo);
+        if ($estadoFinanciero === 'al_corriente') $query->whereHas('inscripciones',$tieneCargos)->whereDoesntHave('inscripciones',$cargoConSaldo);
+        if ($estadoFinanciero === 'sin_cargos') $query->whereDoesntHave('inscripciones',$tieneCargos);
 
         // Paginacion real de 10 registros
         $alumnos = $query
