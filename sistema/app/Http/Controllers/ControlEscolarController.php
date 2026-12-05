@@ -64,7 +64,20 @@ class ControlEscolarController extends Controller
             if (isset($f['activo'])) $query->where('activo',(int)$f['activo']);
         }
         // Nunca se consultan contraseñas ni secretos 2FA para la vista.
-        $registros = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        $columnaOrden = match ($modo) {
+            'usuarios' => 'users.id',
+            'tutores' => 't.id',
+            'vinculos' => 'v.id',
+            'inscripciones' => 'i.id',
+            'asignaciones-docentes' => 'x.id',
+            'asignaciones-materias' => 'x.id',
+            default => abort(404),
+        };
+
+        $registros = $query
+            ->orderByDesc($columnaOrden)
+            ->paginate(15)
+            ->withQueryString();
         return response()->view('control-escolar.index', compact('modo','titulo','campos','registros','columnas','o'))->header('Cache-Control','private, no-store');
     }
 

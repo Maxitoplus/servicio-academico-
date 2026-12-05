@@ -1,0 +1,249 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Tests\TestCase;
+
+class IntegracionEscolarTest extends TestCase
+{
+    private User $admin;
+    private User $cajero;
+    private User $tutor;
+    private User $alumno;
+    private User $docente;
+    private int $a;
+    private int $b;
+    private int $i;
+    private int $j;
+    private int $g;
+    private int $gm;
+    private int $gmOtro;
+    private int $concepto;
+    private int $cargo;
+    private int $cargoOtro;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Barrera antes de cualquier migración: nunca acceder a MariaDB de desarrollo.
+        $cfg = config('database.connections.sqlite');
+        if (!app()->environment('testing') || app()->configurationIsCached()
+            || config('database.default') !== 'sqlite' || ($cfg['driver'] ?? null) !== 'sqlite'
+            || ($cfg['database'] ?? null) !== ':memory:' || !empty($cfg['url'])) {
+            throw new RuntimeException('Pruebas detenidas: se requiere SQLite en memoria, sin caché de configuración.');
+        }
+        if (!extension_loaded('pdo_sqlite')) {
+            throw new RuntimeException('Habilita pdo_sqlite en el PHP de pruebas.');
+        }
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        $this->artisan('migrate', ['--database'=>'sqlite', '--force'=>true])->assertExitCode(0);
+        $this->withoutVite();
+        Storage::fake('local');
+        $this->travelTo(Carbon::parse('2026-12-05 12:00:00','America/Monterrey'));
+        $this->admin = $this->cuenta('administrador');
+        $this->cajero = $this->cuenta('cajero');
+        $this->tutor = $this->cuenta('tutor');
+        $this->alumno = $this->cuenta('alumno');
+        $this->docente = $this->cuenta('docente');
+        $c = $this->crear('ciclos_escolares',['nombre'=>'2026-2027','fecha_inicio'=>'2026-08-01','fecha_fin'=>'2027-07-31','activo'=>true]);
+        $this->g = $this->crear('grupos',['ciclo_escolar_id'=>$c,'grado'=>3,'nombre_grupo'=>'A','capacidad'=>1]);
+        $g2 = $this->crear('grupos',['ciclo_escolar_id'=>$c,'grado'=>3,'nombre_grupo'=>'B','capacidad'=>30]);
+        $this->a = $this->crear('alumnos',['matricula'=>'TEST-A','nombres'=>'Persona Alfa','apellido_paterno'=>'Prueba','estatus'=>'Activo','user_id'=>$this->alumno->id]);
+        $this->b = $this->crear('alumnos',['matricula'=>'TEST-B','nombres'=>'Persona Beta','apellido_paterno'=>'Prueba','estatus'=>'Activo']);
+        $this->i = $this->crear('inscripciones',['alumno_id'=>$this->a,'grupo_id'=>$this->g,'fecha_inscripcion'=>'2026-09-01','estatus'=>'Activa']);
+        $this->j = $this->crear('inscripciones',['alumno_id'=>$this->b,'grupo_id'=>$g2,'fecha_inscripcion'=>'2026-09-01','estatus'=>'Activa']);
+        $t = $this->crear('tutores',['nombres'=>'Tutor','apellido_paterno'=>'Prueba','user_id'=>$this->tutor->id]);
+        $this->crear('alumno_tutor',['alumno_id'=>$this->a,'tutor_id'=>$t,'parentesco'=>'Tutor legal','es_principal'=>true]);
+        $d = $this->crear('docentes',['numero_empleado'=>'TEST-D1','nombres'=>'Docente','apellidos'=>'Prueba','estatus'=>'Activo','user_id'=>$this->docente->id]);
+        $d2 = $this->crear('docentes',['numero_empleado'=>'TEST-D2','nombres'=>'Otro','apellidos'=>'Prueba','estatus'=>'Activo']);
+        $m = $this->crear('materias',['clave'=>'TEST-M1','nombre'=>'Matemáticas prueba','activa'=>true]);
+        $this->gm = $this->crear('grupo_materias',['grupo_id'=>$this->g,'materia_id'=>$m,'docente_id'=>$d]);
+        $this->gmOtro = $this->crear('grupo_materias',['grupo_id'=>$g2,'materia_id'=>$m,'docente_id'=>$d2]);
+        $this->concepto = $this->crear('conceptos_pago',['nombre'=>'Colegiatura prueba','importe'=>'2000.00','activo'=>true]);
+        $this->cargo = $this->crear('cargos_escolares',['inscripcion_id'=>$this->i,'concepto_pago_id'=>$this->concepto,'concepto'=>'Colegiatura prueba','periodo'=>'2026-12','referencia'=>'TEST-C1','importe'=>'2000.00','vence'=>'2026-12-15','creado_por'=>$this->admin->id]);
+        $this->cargoOtro = $this->crear('cargos_escolares',['inscripcion_id'=>$this->j,'concepto_pago_id'=>$this->concepto,'concepto'=>'Colegiatura prueba','periodo'=>'2026-12','referencia'=>'TEST-C2','importe'=>'2000.00','vence'=>'2026-12-15','creado_por'=>$this->admin->id]);
+    }
+
+    private function crear(string $tabla,array $datos): int
+    {
+        return DB::table($tabla)->insertGetId($datos+['created_at'=>now(),'updated_at'=>now()]);
+    }
+
+    private function cuenta(string $rol,bool $confirmada=true,bool $activa=true): User
+    {
+        $u = new User();
+        $u->forceFill(['name'=>'Cuenta '.$rol,'email'=>$rol.'-'.uniqid().'@example.test','password'=>Hash::make('Solo-Pruebas-123!'),'rol'=>$rol,'activo'=>$activa,'two_factor_secret'=>$confirmada?encrypt('TEST-NO-REAL'):null,'two_factor_confirmed_at'=>$confirmada?now():null])->save();
+        return $u;
+    }
+
+    private function datosCargo(array $cambios=[]): array
+    {
+        return array_replace(['inscripcion_id'=>$this->i,'concepto_pago_id'=>$this->concepto,'periodo'=>'2027-01','vence'=>'2027-01-10'],$cambios);
+    }
+
+    private function datosPago(string $monto,string $letra): array
+    {
+        return ['importe'=>$monto,'metodo_pago'=>'Efectivo','token_pago'=>str_repeat($letra,22)];
+    }
+
+    public function test_visitante_no_accede_a_datos(): void
+    {
+        $this->get('/alumnos')->assertRedirect(route('login'));
+        $this->get('/finanzas')->assertRedirect(route('login'));
+    }
+
+    public function test_cuenta_sin_2fa_no_accede(): void
+    {
+        $this->actingAs($this->cuenta('administrador',false))->get('/alumnos')->assertRedirect(route('two-factor.setup'));
+    }
+
+    public function test_cuenta_inactiva_es_expulsada(): void
+    {
+        $this->actingAs($this->cuenta('secretaria',true,false))->get('/alumnos')->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    public function test_roles_no_pueden_ejecutar_operaciones_administrativas(): void
+    {
+        $this->actingAs($this->tutor)->get('/alumnos')->assertForbidden();
+        $this->get('/usuarios')->assertForbidden();
+        $this->postJson('/finanzas/cargos',$this->datosCargo())->assertForbidden();
+        $this->actingAs($this->cajero)->postJson('/finanzas/conceptos',['nombre'=>'No autorizado','importe'=>'100'])->assertForbidden();
+        $this->assertDatabaseCount('cargos_escolares',2);
+    }
+
+    public function test_portales_rechazan_alumnos_y_cargos_ajenos(): void
+    {
+        foreach ([$this->tutor,$this->alumno] as $u) {
+            $this->actingAs($u)->get(($u->rol==='tutor'?'/tutor':'/mi-expediente').'?alumno='.$this->b)->assertNotFound();
+            $this->get('/mi-expediente/cargos/'.$this->cargoOtro.'/pdf')->assertNotFound();
+            $this->get('/mi-expediente?inscripcion='.$this->j)->assertStatus($u->rol==='tutor'?403:404);
+        }
+    }
+
+    public function test_archivo_escolar_privado_requiere_rol(): void
+    {
+        $path='alumnos/documentos/test.pdf';
+        Storage::disk('local')->put($path,'%PDF-1.4 prueba');
+        DB::table('alumnos')->where('id',$this->a)->update(['documento_path'=>$path]);
+        $url='/alumnos/'.$this->a.'/archivo/documento';
+        $this->actingAs($this->tutor)->get($url)->assertForbidden();
+        $this->actingAs($this->admin)->get($url)->assertOk()->assertDownload('documento-'.$this->a.'.pdf');
+    }
+
+    public function test_cargo_rechaza_fecha_pasada_periodo_ajeno_y_duplicado(): void
+    {
+        $this->actingAs($this->cajero);
+        $this->postJson('/finanzas/cargos',$this->datosCargo(['vence'=>'2026-12-04']))->assertUnprocessable()->assertJsonValidationErrors('vence');
+        $this->postJson('/finanzas/cargos',$this->datosCargo(['periodo'=>'2028-01']))->assertUnprocessable()->assertJsonValidationErrors('periodo');
+        $this->postJson('/finanzas/cargos',$this->datosCargo(['periodo'=>'2026-12']))->assertUnprocessable()->assertJsonValidationErrors('periodo');
+        $this->assertDatabaseCount('cargos_escolares',2);
+        $this->postJson('/finanzas/cargos',$this->datosCargo())->assertRedirect();
+        $this->assertDatabaseCount('cargos_escolares',3);
+        $this->assertDatabaseHas('bitacora_operaciones',['accion'=>'cargo.creado','usuario_id'=>$this->cajero->id]);
+    }
+
+    public function test_abonos_cancelacion_sobrepago_y_reenvio(): void
+    {
+        $this->actingAs($this->cajero);
+        $url='/finanzas/cargos/'.$this->cargo.'/pagar';
+        foreach (['0','-1','1.001','2000.01'] as $monto) $this->postJson($url,$this->datosPago($monto,'A'))->assertUnprocessable()->assertJsonValidationErrors('importe');
+        $this->assertDatabaseCount('pagos',0);
+        $this->postJson($url,$this->datosPago('500.00','A'))->assertRedirect();
+        $this->postJson($url,$this->datosPago('500.00','A'))->assertUnprocessable()->assertJsonValidationErrors('importe');
+        $this->postJson($url,$this->datosPago('1500.01','B'))->assertUnprocessable()->assertJsonValidationErrors('importe');
+        $this->postJson($url,$this->datosPago('1500.00','B'))->assertRedirect();
+        $this->assertEquals(2000,DB::table('pagos')->where('cargo_id',$this->cargo)->where('estatus','Pagado')->sum('importe'));
+        $p=DB::table('pagos')->where('folio','P-'.str_repeat('B',22))->value('id');
+        $cancelar='/finanzas/pagos/'.$p.'/cancelar';
+        $this->patchJson($cancelar,['motivo_cancelacion'=>'Error de prueba'])->assertForbidden();
+        $this->actingAs($this->admin)->patchJson($cancelar,['motivo_cancelacion'=>'Error de prueba'])->assertRedirect();
+        $this->patchJson($cancelar,['motivo_cancelacion'=>'Repetición de prueba'])->assertUnprocessable();
+        $this->assertEquals(500,DB::table('pagos')->where('cargo_id',$this->cargo)->where('estatus','Pagado')->sum('importe'));
+        $this->assertDatabaseHas('pagos',['id'=>$p,'estatus'=>'Cancelado','cancelado_por'=>$this->admin->id]);
+        $this->assertDatabaseHas('bitacora_operaciones',['accion'=>'pago.cancelado','registro_id'=>$p]);
+    }
+
+    public function test_alumno_rechaza_curp_invalida_duplicada_y_nacimiento_futuro(): void
+    {
+        $this->actingAs($this->admin);
+        $d=['matricula'=>'TEST-C','nombres'=>'Persona Gamma','apellido_paterno'=>'Prueba','curp'=>'TEST140101HXXABC01','fecha_nacimiento'=>'2014-01-01'];
+        $this->postJson('/alumnos',array_replace($d,['curp'=>'ABC']))->assertUnprocessable()->assertJsonValidationErrors('curp');
+        $this->postJson('/alumnos',array_replace($d,['fecha_nacimiento'=>'2027-01-01']))->assertUnprocessable()->assertJsonValidationErrors('fecha_nacimiento');
+        $this->postJson('/alumnos',$d)->assertRedirect();
+        $this->postJson('/alumnos',array_replace($d,['matricula'=>'TEST-D']))->assertUnprocessable()->assertJsonValidationErrors('curp');
+        $this->assertDatabaseCount('alumnos',3);
+        $this->patchJson('/alumnos/'.$this->a.'/baja',[])->assertUnprocessable()->assertJsonValidationErrors('estatus');
+        $this->assertDatabaseHas('alumnos',['id'=>$this->a,'estatus'=>'Activo']);
+    }
+
+    public function test_inscripcion_no_duplica_ciclo_ni_excede_capacidad(): void
+    {
+        $this->actingAs($this->admin);
+        $c=$this->crear('alumnos',['matricula'=>'TEST-C','nombres'=>'Persona Gamma','apellido_paterno'=>'Prueba','estatus'=>'Activo']);
+        $d=['grupo_id'=>$this->g,'fecha_inscripcion'=>'2026-12-05'];
+        $this->postJson('/inscripciones',$d+['alumno_id'=>$this->a])->assertUnprocessable()->assertJsonValidationErrors('alumno_id');
+        $this->postJson('/inscripciones',$d+['alumno_id'=>$c])->assertUnprocessable()->assertJsonValidationErrors('grupo_id');
+        $this->assertDatabaseCount('inscripciones',2);
+    }
+
+    public function test_calificaciones_rango_periodo_grupo_y_duplicado(): void
+    {
+        $this->actingAs($this->admin);
+        $d=['inscripcion_id'=>$this->i,'grupo_materia_id'=>$this->gm,'periodo'=>'Bimestre 1','calificacion'=>'8.50'];
+        $this->postJson('/calificaciones',array_replace($d,['calificacion'=>'11']))->assertUnprocessable()->assertJsonValidationErrors('calificacion');
+        $this->postJson('/calificaciones',array_replace($d,['periodo'=>'Inventado']))->assertUnprocessable()->assertJsonValidationErrors('periodo');
+        $this->postJson('/calificaciones',array_replace($d,['grupo_materia_id'=>$this->gmOtro]))->assertUnprocessable()->assertJsonValidationErrors('grupo_materia_id');
+        $this->postJson('/calificaciones',$d)->assertRedirect();
+        $this->postJson('/calificaciones',$d)->assertUnprocessable()->assertJsonValidationErrors('periodo');
+        $this->assertDatabaseCount('calificaciones',1);
+    }
+
+    public function test_docente_solo_califica_sus_asignaciones(): void
+    {
+        $this->actingAs($this->docente);
+        $d=['inscripcion_id'=>$this->i,'periodo'=>'Bimestre 2','calificacion'=>'9.00'];
+        $this->postJson('/mi-docencia/'.$this->gmOtro,$d)->assertNotFound();
+        $this->postJson('/mi-docencia/'.$this->gm,array_replace($d,['inscripcion_id'=>$this->j]))->assertNotFound();
+        $this->postJson('/mi-docencia/'.$this->gm,$d)->assertRedirect();
+        $this->assertDatabaseHas('calificaciones',['inscripcion_id'=>$this->i,'grupo_materia_id'=>$this->gm,'periodo'=>'Bimestre 2']);
+    }
+
+    public function test_horario_rechaza_cruce_de_aula(): void
+    {
+        $this->actingAs($this->admin);
+        $d=['grupo_materia_id'=>$this->gm,'dia'=>1,'inicio'=>'08:00','fin'=>'09:00','aula'=>'Aula prueba'];
+        $this->postJson('/horarios',$d)->assertRedirect();
+        $this->postJson('/horarios',array_replace($d,['grupo_materia_id'=>$this->gmOtro,'inicio'=>'08:30','fin'=>'09:30']))->assertUnprocessable()->assertJsonValidationErrors('inicio');
+        $this->assertDatabaseCount('horarios',1);
+    }
+
+    public function test_edicion_usuario_no_permite_cambiar_rol_ni_admin(): void
+    {
+        $this->actingAs($this->admin)->withSession(['auth.password_confirmed_at'=>time()]);
+        $d=['name'=>'Nuevo nombre','email'=>$this->cajero->email];
+        $url='/usuarios/'.$this->cajero->id;
+        $this->putJson($url,array_replace($d,['rol'=>'administrador']))->assertUnprocessable()->assertJsonValidationErrors('rol');
+        $this->putJson($url,array_replace($d,['email'=>$this->tutor->email]))->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->putJson('/usuarios/'.$this->admin->id,['name'=>'Cambio','email'=>$this->admin->email])->assertForbidden();
+        $this->putJson($url,$d)->assertRedirect();
+        $this->assertDatabaseHas('users',['id'=>$this->cajero->id,'rol'=>'cajero','name'=>'Nuevo nombre']);
+    }
+
+    public function test_pantallas_principales_renderizan(): void
+    {
+        $this->actingAs($this->admin);
+        foreach (['/','/alumnos','/alumnos/nuevo','/alumnos/'.$this->a.'/expediente','/alumnos/'.$this->a.'/editar','/ciclos','/grupos','/docentes','/materias','/usuarios','/tutores','/vinculos','/inscripciones','/asignaciones-docentes','/asignaciones-materias','/horarios','/cuentas-escolares','/calificaciones','/pagos','/finanzas','/finanzas/conceptos','/finanzas/cargos/'.$this->cargo,'/reportes','/configuracion','/bitacora'] as $url) {
+            $this->get($url)->assertOk();
+        }
+        $this->actingAs($this->tutor)->get('/tutor')->assertOk();
+        $this->actingAs($this->alumno)->get('/mi-expediente')->assertOk();
+        $this->actingAs($this->docente)->get('/mi-docencia')->assertOk();
+    }
+}
