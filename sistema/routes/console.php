@@ -68,3 +68,20 @@ Artisan::command('escuela:privatizar-expedientes', function () {
         return 1;
     }
 })->purpose('Trasladar expedientes escolares al disco privado sin cambiar sus referencias');
+
+Artisan::command('escuela:verificar-finanzas', function () {
+    $db=\Illuminate\Support\Facades\DB::class;
+    $resultados=[
+        'Importes de cargo no positivos'=>$db::table('cargos_escolares')->where('importe','<=',0)->count(),
+        'Importes de pago no positivos'=>$db::table('pagos')->where('importe','<=',0)->count(),
+        'Pagos asociados a otra inscripción'=>$db::table('pagos as p')->join('cargos_escolares as c','c.id','=','p.cargo_id')->whereColumn('p.inscripcion_id','<>','c.inscripcion_id')->count(),
+        'Estados inesperados en pagos vinculados'=>$db::table('pagos')->whereNotNull('cargo_id')->whereNotIn('estatus',['Pagado','Cancelado'])->count(),
+        'Cancelaciones vinculadas sin datos de auditoría'=>$db::table('pagos')->whereNotNull('cargo_id')->where('estatus','Cancelado')->where(function($q){$q->whereNull('cancelado_por')->orWhereNull('cancelado_at')->orWhereNull('motivo_cancelacion')->orWhere('motivo_cancelacion','');})->count(),
+        'Cargos con sobrepago'=>$db::table('cargos_escolares as c')->joinSub($db::table('pagos')->where('estatus','Pagado')->whereNotNull('cargo_id')->groupBy('cargo_id')->selectRaw('cargo_id,SUM(importe) as total'),'p','p.cargo_id','=','c.id')->whereColumn('p.total','>','c.importe')->count(),
+    ];
+    $this->table(['Comprobación','Incidencias'],collect($resultados)->map(fn($n,$k)=>[$k,$n])->values()->all());
+    $this->line('Pagos históricos sin cargo (informativo): '.$db::table('pagos')->whereNull('cargo_id')->count());
+    if (array_sum($resultados)>0) { $this->error('Hay incidencias. No se modificó ningún dato. Requieren conciliación.'); return 1; }
+    $this->info('Comprobaciones de integridad financiera sin incidencias.');
+    return 0;
+})->purpose('Comprobar integridad financiera sin modificar datos');

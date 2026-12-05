@@ -16,10 +16,10 @@
             <div class="fin-grid">
                 <div class="fin-field"><label for="inscripcion_id">Alumno e inscripción</label><select id="inscripcion_id" name="inscripcion_id" required><option value="">Selecciona un alumno</option>@foreach($inscripciones as $i)<option value="{{ $i->id }}" @selected(old('inscripcion_id')==$i->id)>{{ $i->matricula }} - {{ $i->nombres }} {{ $i->apellido_paterno }} ({{ $i->grado }}{{ $i->nombre_grupo }}, {{ $i->ciclo }})</option>@endforeach</select></div>
                 <div class="fin-field"><label for="concepto_pago_id">Concepto</label><select id="concepto_pago_id" name="concepto_pago_id" required><option value="">Selecciona un concepto</option>@foreach($conceptos->where('activo',true) as $c)<option value="{{ $c->id }}" @selected(old('concepto_pago_id')==$c->id)>{{ $c->nombre }} — ${{ number_format($c->importe,2) }}</option>@endforeach</select></div>
-                <div class="fin-field"><label for="periodo">Mes del cargo</label><input id="periodo" type="month" name="periodo" value="{{ old('periodo',now()->format('Y-m')) }}" required></div>
+                <div class="fin-field"><label for="periodo">Mes del cargo</label><input id="periodo" type="month" name="periodo" value="{{ old('periodo',now('America/Monterrey')->format('Y-m')) }}" required></div>
                 <div class="fin-field"><label for="vence">Fecha límite de pago</label><input id="vence" type="date" name="vence" min="{{ now('America/Monterrey')->toDateString() }}" value="{{ old('vence',now('America/Monterrey')->addDays(7)->toDateString()) }}" required></div>
             </div>
-            <p class="fin-muted">El importe se obtiene del catálogo. El cargo no registra dinero recibido.</p>
+            <p class="fin-muted">El mes debe pertenecer al ciclo de la inscripción y el vencimiento no puede ser anterior a hoy. El importe se obtiene del catálogo. El cargo no registra dinero recibido.</p>
             <button class="btn p" type="submit">Generar cargo</button>
         </form>
     </details>

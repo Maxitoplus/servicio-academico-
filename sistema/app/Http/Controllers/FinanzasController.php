@@ -17,8 +17,11 @@ class FinanzasController extends Controller
     // Convertir DECIMAL a centavos sin operar con float.
     private function centavos($valor): int
     {
-        $partes = explode('.', (string)$valor, 2);
-        return (int)$partes[0]*100 + (int)str_pad($partes[1] ?? '', 2, '0');
+        $texto=(string)$valor;
+        $negativo=str_starts_with($texto,'-');
+        $partes=explode('.',ltrim($texto,'-'),2);
+        $centavos=(int)$partes[0]*100+(int)str_pad($partes[1]??'',2,'0');
+        return $negativo ? -$centavos : $centavos;
     }
 
     private function decimal(int $centavos): string
@@ -91,7 +94,7 @@ class FinanzasController extends Controller
 
     private function reglasImporte(): array
     {
-        return ['required','regex:/^\d{1,8}(\.\d{1,2})?$/','numeric','min:0.01','max:99999999.99'];
+        return ['bail','required','regex:/^[0-9]{1,8}(\.[0-9]{1,2})?$/D','numeric','min:0.01','max:99999999.99'];
     }
 
     public function crearConcepto(Request $request)
@@ -112,15 +115,18 @@ class FinanzasController extends Controller
 
     public function crearCargo(Request $request)
     {
-        $d=$request->validate(['inscripcion_id'=>'required|integer|exists:inscripciones,id','concepto_pago_id'=>'required|integer|exists:conceptos_pago,id','periodo'=>['required','regex:/^[0-9]{4}-(0[1-9]|1[0-2])$/'],'vence'=>['required','date_format:Y-m-d','after_or_equal:'.now('America/Monterrey')->toDateString()]]);
+        $d=$request->validate(['inscripcion_id'=>'required|integer|exists:inscripciones,id','concepto_pago_id'=>'required|integer|exists:conceptos_pago,id','periodo'=>['required','regex:/^[0-9]{4}-(0[1-9]|1[0-2])$/D'],'vence'=>['required','date_format:Y-m-d','after_or_equal:'.now('America/Monterrey')->toDateString()]]);
         try {
             $id=DB::transaction(function() use($d,$request) {
                 $i=DB::table('inscripciones')->where('id',$d['inscripcion_id'])->lockForUpdate()->first();
                 if (!$i || $i->estatus!=='Activa' || !DB::table('alumnos')->where('id',$i->alumno_id)->where('estatus','Activo')->exists()) $this->error('inscripcion_id','Selecciona una inscripción activa de un alumno activo.');
                 $g=DB::table('grupos')->where('id',$i->grupo_id)->first();
-                if (!$g || !DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->where('activo',true)->exists()) $this->error('inscripcion_id','El ciclo debe estar activo.');
+                $ciclo=$g ? DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->first() : null;
+                if (!$ciclo || !$ciclo->activo) $this->error('inscripcion_id','El ciclo debe estar activo.');
+                if ($d['periodo'] < substr($ciclo->fecha_inicio,0,7) || $d['periodo'] > substr($ciclo->fecha_fin,0,7)) $this->error('periodo','El mes del cargo debe pertenecer al ciclo escolar de la inscripción.');
+                if ($d['vence'] < now('America/Monterrey')->toDateString()) $this->error('vence','La fecha límite no puede ser anterior a hoy.');
                 $c=DB::table('conceptos_pago')->where('id',$d['concepto_pago_id'])->lockForUpdate()->first();
-                if (!$c || !$c->activo) $this->error('concepto_pago_id','Selecciona un concepto activo.');
+                if (!$c || !$c->activo || $this->centavos($c->importe)<=0) $this->error('concepto_pago_id','Selecciona un concepto activo con importe positivo.');
                 $cargoId=DB::table('cargos_escolares')->insertGetId($d+['concepto'=>$c->nombre,'importe'=>$c->importe,'referencia'=>'C-'.Str::upper(Str::random(22)),'creado_por'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
                 \App\Services\Bitacora::registrar('cargo.creado','cargos_escolares',$cargoId,['importe'=>$c->importe,'inscripcion_id'=>$i->id,'vence'=>$d['vence']]);
                 return $cargoId;
@@ -139,14 +145,22 @@ class FinanzasController extends Controller
 
     public function registrarPago(Request $request,int $id)
     {
-        $d=$request->validate(['importe'=>$this->reglasImporte(),'metodo_pago'=>'required|in:Efectivo,Transferencia,Tarjeta','token_pago'=>['required','regex:/^[A-Z0-9]{22}$/']]);
+        $d=$request->validate(['importe'=>$this->reglasImporte(),'metodo_pago'=>'required|in:Efectivo,Transferencia,Tarjeta','token_pago'=>['required','regex:/^[A-Z0-9]{22}$/D']]);
         try {
         $pago=DB::transaction(function() use($request,$id,$d) {
             $c=DB::table('cargos_escolares')->where('id',$id)->lockForUpdate()->first();
             abort_unless($c,404);
             if (DB::table('pagos')->where('folio','P-'.$d['token_pago'])->exists()) $this->error('importe','Esta solicitud ya fue registrada. Consulta el historial.');
-            $abonado=DB::table('pagos')->where('cargo_id',$id)->where('estatus','Pagado')->sum('importe');
-            $saldo=$this->centavos($c->importe)-$this->centavos($abonado);
+            // Lectura actual bajo bloqueo: no depender de una instantánea previa de MariaDB.
+            $movimientos=DB::table('pagos')->where('cargo_id',$id)->lockForUpdate()->get();
+            $abonado=0;
+            foreach ($movimientos as $movimiento) {
+                if ((int)$movimiento->inscripcion_id !== (int)$c->inscripcion_id || $this->centavos($movimiento->importe)<=0 || !in_array($movimiento->estatus,['Pagado','Cancelado'],true)) {
+                    $this->error('importe','El cargo tiene movimientos inconsistentes. Solicita revisión administrativa.');
+                }
+                if ($movimiento->estatus==='Pagado') $abonado += $this->centavos($movimiento->importe);
+            }
+            $saldo=$this->centavos($c->importe)-$abonado;
             $monto=$this->centavos($d['importe']);
             if ($monto<=0 || $monto>$saldo) $this->error('importe','El importe debe ser positivo y no superar el saldo pendiente.');
             $pagoId=DB::table('pagos')->insertGetId(['cargo_id'=>$id,'inscripcion_id'=>$c->inscripcion_id,'folio'=>'P-'.$d['token_pago'],'concepto'=>$c->concepto,'periodo'=>$c->periodo,'importe'=>$this->decimal($monto),'fecha_pago'=>now(),'metodo_pago'=>$d['metodo_pago'],'estatus'=>'Pagado','registrado_por'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
@@ -163,9 +177,10 @@ class FinanzasController extends Controller
         DB::transaction(function() use($request,$id,$d) {
             $p=DB::table('pagos')->where('id',$id)->first(); abort_unless($p,404);
             // El mismo orden de bloqueo que al registrar un abono.
-            if ($p->cargo_id!==null) DB::table('cargos_escolares')->where('id',$p->cargo_id)->lockForUpdate()->first();
+            $cargo=$p->cargo_id!==null ? DB::table('cargos_escolares')->where('id',$p->cargo_id)->lockForUpdate()->first() : null;
             $p=DB::table('pagos')->where('id',$id)->lockForUpdate()->first(); abort_unless($p,404);
             if ($p->estatus!=='Pagado') $this->error('motivo_cancelacion','Solo se cancela un pago registrado como Pagado.');
+            if ($p->cargo_id!==null && (!$cargo || (int)$cargo->inscripcion_id !== (int)$p->inscripcion_id)) $this->error('motivo_cancelacion','El pago no coincide con su cargo. Solicita revisión administrativa.');
             DB::table('pagos')->where('id',$id)->update($d+['estatus'=>'Cancelado','cancelado_por'=>$request->user()->id,'cancelado_at'=>now(),'updated_at'=>now()]);
             \App\Services\Bitacora::registrar('pago.cancelado','pagos',$id,['cargo_id'=>$p->cargo_id,'importe'=>$p->importe]);
         },3);
