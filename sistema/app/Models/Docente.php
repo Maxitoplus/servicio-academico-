@@ -10,5 +10,9 @@ class Docente extends Model
     protected $guarded = [];
 
     public function grupoMaterias() { return $this->hasMany(GrupoMateria::class, 'docente_id'); }
-    public function getNombreCompletoAttribute(): string { return "{$this->nombres} {$this->apellidos}"; }
+
+    public function getNombreCompletoAttribute(): string
+    {
+        return "{$this->nombres} {$this->apellidos}";
+    }
 }
