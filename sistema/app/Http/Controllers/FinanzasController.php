@@ -112,7 +112,7 @@ class FinanzasController extends Controller
 
     public function crearCargo(Request $request)
     {
-        $d=$request->validate(['inscripcion_id'=>'required|integer|exists:inscripciones,id','concepto_pago_id'=>'required|integer|exists:conceptos_pago,id','periodo'=>['required','regex:/^[0-9]{4}-(0[1-9]|1[0-2])$/'],'vence'=>'required|date_format:Y-m-d']);
+        $d=$request->validate(['inscripcion_id'=>'required|integer|exists:inscripciones,id','concepto_pago_id'=>'required|integer|exists:conceptos_pago,id','periodo'=>['required','regex:/^[0-9]{4}-(0[1-9]|1[0-2])$/'],'vence'=>['required','date_format:Y-m-d','after_or_equal:'.now('America/Monterrey')->toDateString()]]);
         try {
             $id=DB::transaction(function() use($d,$request) {
                 $i=DB::table('inscripciones')->where('id',$d['inscripcion_id'])->lockForUpdate()->first();
