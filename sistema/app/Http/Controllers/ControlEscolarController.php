@@ -128,6 +128,7 @@ class ControlEscolarController extends Controller
                 if (!DB::table('materias')->where('id',$d['materia_id'])->where('activa',true)->exists()) $this->error('materia_id','La materia debe estar activa.');
                 $asignacion = DB::table('grupo_materias')->where('grupo_id',$g->id)->where('materia_id',$d['materia_id'])->first();
                 if ($asignacion) {
+                    if ((int)$asignacion->docente_id !== (int)$d['docente_id'] && DB::table('horarios')->where('grupo_materia_id',$asignacion->id)->exists()) $this->error('materia_id','Retira primero los horarios de esta asignación antes de cambiar el docente.');
                     if (DB::table('calificaciones')->where('grupo_materia_id',$asignacion->id)->exists()) $this->error('materia_id','No se modifica una asignación con historial de calificaciones.');
                     DB::table('grupo_materias')->where('id',$asignacion->id)->update(['docente_id'=>$d['docente_id'],'updated_at'=>now()]);
                 } else DB::table('grupo_materias')->insert($d+$ts);

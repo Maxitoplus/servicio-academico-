@@ -20,10 +20,12 @@ class DashboardController extends Controller
 
             'tutor' => redirect()->route('tutor.index'),
 
+            'docente' => redirect()->route('seguimiento.docente'),
+            'alumno' => redirect()->route('seguimiento.alumno'),
             'secretaria',
-            'docente',
 
-            'alumno',
+
+
             'direccion',
             'rh' => view('dashboard.index', [
                 'user' => $user,

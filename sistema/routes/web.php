@@ -92,7 +92,19 @@ Route::middleware([
     Route::get('/finanzas/movimientos', [\App\Http\Controllers\FinanzasController::class,'movimientos'])->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.movimientos');
     Route::get('/finanzas/exportar', [\App\Http\Controllers\FinanzasController::class,'exportar'])->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.exportar');
 
-    Route::get('/tutor', [\App\Http\Controllers\TutorController::class, 'index'])
+    Route::get('/cuentas-escolares', [\App\Http\Controllers\SeguimientoController::class,'cuentas'])->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.cuentas');
+    Route::patch('/cuentas-escolares/{tipo}/{id}', [\App\Http\Controllers\SeguimientoController::class,'vincular'])->whereIn('tipo',['docentes','alumnos'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.cuentas.vincular');
+    Route::get('/horarios', [\App\Http\Controllers\SeguimientoController::class,'horarios'])->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.horarios');
+    Route::post('/horarios', [\App\Http\Controllers\SeguimientoController::class,'guardarHorario'])->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.horarios.store');
+    Route::delete('/horarios/{id}', [\App\Http\Controllers\SeguimientoController::class,'quitarHorario'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.horarios.destroy');
+    Route::get('/mi-docencia', [\App\Http\Controllers\SeguimientoController::class,'docente'])->middleware(RoleMiddleware::class.':docente')->name('seguimiento.docente');
+    Route::get('/mi-docencia/{id}', [\App\Http\Controllers\SeguimientoController::class,'grupoDocente'])->whereNumber('id')->middleware(RoleMiddleware::class.':docente')->name('seguimiento.docente.grupo');
+    Route::post('/mi-docencia/{id}', [\App\Http\Controllers\SeguimientoController::class,'guardarNota'])->whereNumber('id')->middleware(RoleMiddleware::class.':docente')->name('seguimiento.docente.nota');
+    Route::get('/mi-expediente', [\App\Http\Controllers\SeguimientoController::class,'familia'])->middleware(RoleMiddleware::class.':alumno')->name('seguimiento.alumno');
+    Route::get('/mi-expediente/cargos/{id}/pdf', [\App\Http\Controllers\SeguimientoController::class,'ficha'])->whereNumber('id')->middleware(RoleMiddleware::class.':tutor,alumno')->name('seguimiento.ficha');
+    Route::get('/mi-expediente/pagos/{id}/pdf', [\App\Http\Controllers\SeguimientoController::class,'recibo'])->whereNumber('id')->middleware(RoleMiddleware::class.':tutor,alumno')->name('seguimiento.recibo');
+
+    Route::get('/tutor', [\App\Http\Controllers\SeguimientoController::class, 'familia'])
         ->middleware(RoleMiddleware::class.':tutor')
         ->name('tutor.index');
 

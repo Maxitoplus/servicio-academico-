@@ -17,6 +17,7 @@
             ['materias','Materias',['administrador']],
             ['escolar.asignaciones-docentes','Docentes por grupo',['administrador']],
             ['escolar.asignaciones-materias','Materias por grupo',['administrador']],
+            ['seguimiento.horarios','Horarios',['administrador']],
         ]],
         ['Calificaciones', [['calificaciones','Calificaciones',['administrador']]]],
         ['Finanzas', [
@@ -25,7 +26,13 @@
             ['finanzas.conceptos','Conceptos de cobro',['administrador']],
             ['pagos','Resumen de recaudación',['administrador','cajero']],
         ]],
-        ['Usuarios', [['escolar.usuarios','Usuarios',['administrador']]]],
+        ['Usuarios', [
+            ['escolar.usuarios','Administrar usuarios',['administrador']],
+            ['seguimiento.cuentas','Vincular cuentas escolares',['administrador']],
+        ]],
+        ['Mi docencia', [['seguimiento.docente','Mis clases',['docente']]]],
+        ['Mi expediente', [['seguimiento.alumno','Mi expediente',['alumno']]]],
+        ['Mis hijos', [['tutor.index','Mis hijos',['tutor']]]],
     ];
     $esActualMenu = fn($nombre) => request()->routeIs($nombre, $nombre.'.*') || ($nombre==='finanzas.index' && request()->routeIs('finanzas.cargos.*','finanzas.pagos.*','finanzas.exportar')) || ($nombre==='pagos' && request()->routeIs('ficha'));
 @endphp
