@@ -43,27 +43,32 @@
                 </div>
 
                 <div class="top-actions">
+    <span class="top-username">{{ auth()->user()->name ?? 'Invitado' }}</span>
+    <span class="role-badge">{{ auth()->user()->nombre_rol ?? 'Sin rol' }}</span>
 
-                    <span class="top-username">
-                        {{ session('usuario', 'Invitado') }}
-                    </span>
-
-                    <span class="role-badge">
-                        {{ session('rol', 'Sin rol') }}
-                    </span>
-
-                    <a href="{{ route('logout') }}"
-                       class="logout-link">
-                        Salir
-                    </a>
-
-                </div>
+    <form method="POST" action="{{ route('logout') }}" style="display:inline">
+        @csrf
+        <button type="submit" class="logout-link">Salir</button>
+    </form>
+</div>
 
             </header>
 
             {{-- Contenido de cada vista --}}
             <main id="contenido">
-
+@if(session('exito'))
+    <div class="card" style="border-left:4px solid var(--ok,#16a34a);padding:12px 16px;margin-bottom:14px">
+        {{ session('exito') }}
+        @if(session('ficha_url'))
+            <a href="{{ session('ficha_url') }}" target="_blank"><strong>Abrir ficha de pago (PDF)</strong></a>
+        @endif
+    </div>
+@endif
+@if($errors->any())
+    <div class="card" style="border-left:4px solid var(--bad,#dc2626);padding:12px 16px;margin-bottom:14px">
+        @foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach
+    </div>
+@endif
                 @yield('content')
 
             </main>

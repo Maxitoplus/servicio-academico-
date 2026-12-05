@@ -67,12 +67,12 @@
 
     <div class="side-footer">
         <div class="user-avatar">
-            {{ mb_strtoupper(mb_substr(session('usuario', 'U'), 0, 1)) }}
+            {{ mb_strtoupper(mb_substr(auth()->user()->name ?? 'U', 0, 1)) }}
         </div>
 
         <div class="side-user">
-            <strong>{{ session('usuario', 'Usuario') }}</strong>
-            <small>{{ session('rol', 'Sin rol') }}</small>
+            <strong>{{ auth()->user()->name ?? 'Usuario' }}</strong>
+            <small>{{ auth()->user()->nombre_rol ?? 'Sin rol' }}</small>
         </div>
     </div>
 
