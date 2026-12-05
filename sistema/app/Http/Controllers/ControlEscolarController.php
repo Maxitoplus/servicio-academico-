@@ -95,10 +95,11 @@ class ControlEscolarController extends Controller
                 if ($modo==='usuarios') {
                     $u = new User();
                     $u->forceFill(['name'=>$d['name'],'email'=>$d['email'],'password'=>Hash::make($d['password']),'rol'=>$d['rol'],'activo'=>true])->save();
+                    \App\Services\Bitacora::registrar('usuario.creado','users',$u->id,['rol'=>$u->rol]);
                     return;
                 }
                 if ($modo==='tutores') {
-                    DB::table('tutores')->insert($d+$ts);
+                    $tutorId=DB::table('tutores')->insertGetId($d+$ts); \App\Services\Bitacora::registrar('tutor.creado','tutores',$tutorId);
                     return;
                 }
                 if (in_array($modo,['vinculos','inscripciones'],true)) {
@@ -108,21 +109,23 @@ class ControlEscolarController extends Controller
                 if ($modo==='vinculos') {
                     if (DB::table('alumno_tutor')->where('alumno_id',$d['alumno_id'])->where('tutor_id',$d['tutor_id'])->exists()) $this->error('tutor_id','La relación ya existe.');
                     if ($d['es_principal']) DB::table('alumno_tutor')->where('alumno_id',$d['alumno_id'])->update(['es_principal'=>false,'updated_at'=>now()]);
-                    DB::table('alumno_tutor')->insert($d+$ts);
+                    $vinculo=DB::table('alumno_tutor')->insertGetId($d+$ts);
+                    \App\Services\Bitacora::registrar('tutor.vinculado','alumno_tutor',$vinculo,['alumno_id'=>$d['alumno_id'],'tutor_id'=>$d['tutor_id']]);
                     return;
                 }
                 $g = $this->grupoActivo((int)$d['grupo_id']);
                 if ($modo==='inscripciones') {
                     if (DB::table('inscripciones as i')->join('grupos as g','g.id','=','i.grupo_id')->where('i.alumno_id',$d['alumno_id'])->where('g.ciclo_escolar_id',$g->ciclo_escolar_id)->where('i.estatus','Activa')->exists()) $this->error('alumno_id','El alumno ya tiene una inscripción activa en este ciclo.');
                     if ($g->capacidad!==null && DB::table('inscripciones')->where('grupo_id',$g->id)->where('estatus','Activa')->count()>=$g->capacidad) $this->error('grupo_id','El grupo alcanzó su capacidad.');
-                    DB::table('inscripciones')->insert($d+['estatus'=>'Activa']+$ts);
+                    $inscripcion=DB::table('inscripciones')->insertGetId($d+['estatus'=>'Activa']+$ts);
+                    \App\Services\Bitacora::registrar('inscripcion.creada','inscripciones',$inscripcion,['alumno_id'=>$d['alumno_id'],'grupo_id'=>$d['grupo_id']]);
                     return;
                 }
                 if (!DB::table('docentes')->where('id',$d['docente_id'])->where('estatus','Activo')->exists()) $this->error('docente_id','El docente debe estar activo.');
                 if ($modo==='asignaciones-docentes') {
                     if (DB::table('grupo_docente')->where('grupo_id',$g->id)->where('docente_id',$d['docente_id'])->exists()) $this->error('docente_id','El docente ya está asignado al grupo.');
                     if ($d['tipo_asignacion']==='Titular' && DB::table('grupo_docente')->where('grupo_id',$g->id)->where('tipo_asignacion','Titular')->exists()) $this->error('tipo_asignacion','El grupo ya tiene titular.');
-                    DB::table('grupo_docente')->insert($d+$ts);
+                    $asignacionId=DB::table('grupo_docente')->insertGetId($d+$ts); \App\Services\Bitacora::registrar('docente.asignado','grupo_docente',$asignacionId,['grupo_id'=>$g->id,'docente_id'=>$d['docente_id']]);
                     return;
                 }
                 if (!DB::table('materias')->where('id',$d['materia_id'])->where('activa',true)->exists()) $this->error('materia_id','La materia debe estar activa.');
@@ -131,7 +134,8 @@ class ControlEscolarController extends Controller
                     if ((int)$asignacion->docente_id !== (int)$d['docente_id'] && DB::table('horarios')->where('grupo_materia_id',$asignacion->id)->exists()) $this->error('materia_id','Retira primero los horarios de esta asignación antes de cambiar el docente.');
                     if (DB::table('calificaciones')->where('grupo_materia_id',$asignacion->id)->exists()) $this->error('materia_id','No se modifica una asignación con historial de calificaciones.');
                     DB::table('grupo_materias')->where('id',$asignacion->id)->update(['docente_id'=>$d['docente_id'],'updated_at'=>now()]);
-                } else DB::table('grupo_materias')->insert($d+$ts);
+                    \App\Services\Bitacora::registrar('materia.reasignada','grupo_materias',$asignacion->id,['docente_id'=>$d['docente_id']]);
+                } else { $gmId=DB::table('grupo_materias')->insertGetId($d+$ts); \App\Services\Bitacora::registrar('materia.asignada','grupo_materias',$gmId,['grupo_id'=>$g->id,'docente_id'=>$d['docente_id'],'materia_id'=>$d['materia_id']]); }
             },3);
         } catch (UniqueConstraintViolationException $e) { $this->error('registro','Ya existe un registro con esos datos.'); }
         return redirect()->route('escolar.'.$modo)->with('exito','Operación guardada correctamente.');
@@ -143,7 +147,7 @@ class ControlEscolarController extends Controller
         $d=$request->validate(['activo'=>'required|boolean']);
         $u=User::findOrFail($id);
         abort_if($u->rol==='administrador',403);
-        $u->forceFill(['activo'=>(bool)$d['activo']])->save();
+        DB::transaction(function() use($u,$d) { $u->forceFill(['activo'=>(bool)$d['activo']])->save(); \App\Services\Bitacora::registrar('usuario.estado','users',$u->id,['activo'=>(bool)$d['activo']]); });
         return redirect()->route('escolar.usuarios')->with('exito','Estado actualizado.');
     }
 
@@ -155,7 +159,7 @@ class ControlEscolarController extends Controller
                 $t=DB::table('tutores')->where('id',$id)->lockForUpdate()->first();
                 abort_unless($t,404);
                 if ($t->user_id!==null) $this->error('user_id','El tutor ya tiene una cuenta vinculada.');
-                DB::table('tutores')->where('id',$id)->update(['user_id'=>$d['user_id'],'updated_at'=>now()]);
+                DB::table('tutores')->where('id',$id)->update(['user_id'=>$d['user_id'],'updated_at'=>now()]); \App\Services\Bitacora::registrar('cuenta.vinculada','tutores',$id,['user_id'=>$d['user_id']]);
             });
         } catch (UniqueConstraintViolationException $e) { $this->error('user_id','La cuenta ya está vinculada.'); }
         return redirect()->route('escolar.tutores')->with('exito','Cuenta vinculada.');
@@ -169,13 +173,14 @@ class ControlEscolarController extends Controller
             abort_unless($i,404);
             if ($i->estatus!=='Activa') $this->error('estatus','Solo se puede cerrar una inscripción activa.');
             DB::table('inscripciones')->where('id',$id)->update($d+['updated_at'=>now()]);
+            \App\Services\Bitacora::registrar('inscripcion.cerrada','inscripciones',$id,['estatus'=>$d['estatus']]);
         });
         return redirect()->route('escolar.inscripciones')->with('exito','Inscripción cerrada. Se conserva el historial.');
     }
 
     public function desvincular(Request $request, int $id)
     {
-        abort_unless(DB::table('alumno_tutor')->where('id',$id)->delete(),404);
+        DB::transaction(function() use($id) { $v=DB::table('alumno_tutor')->where('id',$id)->lockForUpdate()->first(); abort_unless($v,404); DB::table('alumno_tutor')->where('id',$id)->delete(); \App\Services\Bitacora::registrar('tutor.desvinculado','alumno_tutor',$id,['alumno_id'=>$v->alumno_id,'tutor_id'=>$v->tutor_id]); });
         return redirect()->route('escolar.vinculos')->with('exito','Acceso del tutor a este alumno retirado.');
     }
 }

@@ -36,7 +36,7 @@ class SeguimientoController extends Controller
                 $p=DB::table($tipo)->where('id',$id)->lockForUpdate()->first(); abort_unless($p,404);
                 if ($p->user_id!==null) $this->error('user_id','Este perfil ya tiene una cuenta. No se reasigna automáticamente.');
                 if (DB::table($tipo)->where('user_id',$d['user_id'])->exists()) $this->error('user_id','La cuenta ya está vinculada.');
-                DB::table($tipo)->where('id',$id)->update(['user_id'=>$d['user_id'],'updated_at'=>now()]);
+                DB::table($tipo)->where('id',$id)->update(['user_id'=>$d['user_id'],'updated_at'=>now()]); \App\Services\Bitacora::registrar('cuenta.vinculada',$tipo,$id,['user_id'=>$d['user_id']]);
             },3);
         } catch (UniqueConstraintViolationException $e) { $this->error('user_id','La cuenta ya está vinculada.'); }
         return back()->with('exito','Cuenta vinculada.');
@@ -66,7 +66,7 @@ class SeguimientoController extends Controller
                 if (!$doc || $doc->estatus!=='Activo') $this->error('grupo_materia_id','El docente debe estar activo.');
                 $ocupado=DB::table('horarios as h')->join('grupo_materias as gm','gm.id','=','h.grupo_materia_id')->join('grupos as g','g.id','=','gm.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('c.activo',true)->where('h.dia',$d['dia'])->where('h.inicio','<',$d['fin'].':00')->where('h.fin','>',$d['inicio'].':00')->where(function($q)use($gm){$q->where('gm.grupo_id',$gm->grupo_id)->orWhere('gm.docente_id',$gm->docente_id);})->select('h.id')->lockForUpdate()->first();
                 if ($ocupado) $this->error('inicio','El grupo o el docente ya tiene clase en ese horario.');
-                DB::table('horarios')->insert($d+['created_at'=>now(),'updated_at'=>now()]);
+                $horarioId=DB::table('horarios')->insertGetId($d+['created_at'=>now(),'updated_at'=>now()]); \App\Services\Bitacora::registrar('horario.creado','horarios',$horarioId,['grupo_materia_id'=>$d['grupo_materia_id'],'dia'=>$d['dia'],'inicio'=>$d['inicio'],'fin'=>$d['fin']]);
             },3);
         } catch (UniqueConstraintViolationException $e) { $this->error('inicio','El horario ya existe.'); }
         return back()->with('exito','Horario registrado.');
@@ -78,7 +78,7 @@ class SeguimientoController extends Controller
             DB::table('grupos')->where('id',$gm->grupo_id)->lockForUpdate()->first();
             $ciclo=DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$gm->grupo_id)->value('c.activo');
             abort_unless($ciclo,403);
-            abort_unless(DB::table('horarios')->where('id',$id)->delete(),404);
+            abort_unless(DB::table('horarios')->where('id',$id)->delete(),404); \App\Services\Bitacora::registrar('horario.retirado','horarios',$id,['grupo_materia_id'=>$h->grupo_materia_id]);
         },3);
         return back()->with('exito','Horario retirado. No se modificaron las calificaciones.');
     }
@@ -116,7 +116,8 @@ class SeguimientoController extends Controller
                 $this->asignacionDocente($request,$gm->id);
                 $i=DB::table('inscripciones')->where('id',$d['inscripcion_id'])->where('grupo_id',$actual->grupo_id)->where('estatus','Activa')->lockForUpdate()->first(); abort_unless($i,404);
                 abort_unless(DB::table('alumnos')->where('id',$i->alumno_id)->where('estatus','Activo')->exists(),404);
-                DB::table('calificaciones')->insert($d+['grupo_materia_id'=>$actual->id,'created_at'=>now(),'updated_at'=>now()]);
+                $notaId=DB::table('calificaciones')->insertGetId($d+['grupo_materia_id'=>$actual->id,'created_at'=>now(),'updated_at'=>now()]);
+                \App\Services\Bitacora::registrar('calificacion.registrada','calificaciones',$notaId,['inscripcion_id'=>$d['inscripcion_id'],'grupo_materia_id'=>$actual->id,'periodo'=>$d['periodo'],'calificacion'=>$d['calificacion']]);
             },3);
         } catch (UniqueConstraintViolationException $e) { $this->error('calificacion','Ya existe una calificación para este alumno, materia y periodo.'); }
         return redirect()->route('seguimiento.docente.grupo',['id'=>$id,'periodo'=>$d['periodo']])->with('exito','Calificación registrada.');

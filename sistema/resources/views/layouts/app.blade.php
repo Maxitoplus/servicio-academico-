@@ -39,7 +39,7 @@
             <header class="top">
 
                 <div class="top-heading">
-                    <strong>Servicio Académico</strong>
+                    <strong>{{ app(\App\Services\ConfiguracionEscolar::class)->datos()->nombre }}</strong>
                     <small>Sistema de Gestión Escolar</small>
                 </div>
 

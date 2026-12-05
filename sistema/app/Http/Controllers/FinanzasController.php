@@ -97,7 +97,7 @@ class FinanzasController extends Controller
     public function crearConcepto(Request $request)
     {
         $d=$request->validate(['nombre'=>'required|string|max:50|unique:conceptos_pago,nombre','importe'=>$this->reglasImporte()]);
-        try { DB::table('conceptos_pago')->insert($d+['activo'=>true,'created_at'=>now(),'updated_at'=>now()]); }
+        try { DB::transaction(function() use($d) { $id=DB::table('conceptos_pago')->insertGetId($d+['activo'=>true,'created_at'=>now(),'updated_at'=>now()]); \App\Services\Bitacora::registrar('concepto.creado','conceptos_pago',$id,['importe'=>$d['importe']]); }); }
         catch(UniqueConstraintViolationException $e) { $this->error('nombre','El concepto ya existe.'); }
         return back()->with('exito','Concepto registrado.');
     }
@@ -106,7 +106,7 @@ class FinanzasController extends Controller
     {
         $d=$request->validate(['importe'=>$this->reglasImporte(),'activo'=>'required|boolean']);
         abort_unless(DB::table('conceptos_pago')->where('id',$id)->exists(),404);
-        DB::table('conceptos_pago')->where('id',$id)->update($d+['updated_at'=>now()]);
+        DB::transaction(function() use($id,$d) { $anterior=DB::table('conceptos_pago')->where('id',$id)->lockForUpdate()->first(); abort_unless($anterior,404); DB::table('conceptos_pago')->where('id',$id)->update($d+['updated_at'=>now()]); \App\Services\Bitacora::registrar('concepto.actualizado','conceptos_pago',$id,['importe_anterior'=>$anterior->importe,'importe_nuevo'=>$d['importe'],'activo'=>$d['activo']]); });
         return back()->with('exito','Concepto actualizado. Los cargos anteriores conservan su importe.');
     }
 
@@ -121,7 +121,9 @@ class FinanzasController extends Controller
                 if (!$g || !DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->where('activo',true)->exists()) $this->error('inscripcion_id','El ciclo debe estar activo.');
                 $c=DB::table('conceptos_pago')->where('id',$d['concepto_pago_id'])->lockForUpdate()->first();
                 if (!$c || !$c->activo) $this->error('concepto_pago_id','Selecciona un concepto activo.');
-                return DB::table('cargos_escolares')->insertGetId($d+['concepto'=>$c->nombre,'importe'=>$c->importe,'referencia'=>'C-'.Str::upper(Str::random(22)),'creado_por'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
+                $cargoId=DB::table('cargos_escolares')->insertGetId($d+['concepto'=>$c->nombre,'importe'=>$c->importe,'referencia'=>'C-'.Str::upper(Str::random(22)),'creado_por'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
+                \App\Services\Bitacora::registrar('cargo.creado','cargos_escolares',$cargoId,['importe'=>$c->importe,'inscripcion_id'=>$i->id,'vence'=>$d['vence']]);
+                return $cargoId;
             },3);
         } catch(UniqueConstraintViolationException $e) { $this->error('periodo','Ya existe un cargo para esa inscripción, concepto y mes.'); }
         return redirect()->route('finanzas.cargos.ver',$id)->with('exito','Cargo generado. Ya puedes imprimir su ficha o registrar un abono.');
@@ -147,7 +149,9 @@ class FinanzasController extends Controller
             $saldo=$this->centavos($c->importe)-$this->centavos($abonado);
             $monto=$this->centavos($d['importe']);
             if ($monto<=0 || $monto>$saldo) $this->error('importe','El importe debe ser positivo y no superar el saldo pendiente.');
-            return DB::table('pagos')->insertGetId(['cargo_id'=>$id,'inscripcion_id'=>$c->inscripcion_id,'folio'=>'P-'.$d['token_pago'],'concepto'=>$c->concepto,'periodo'=>$c->periodo,'importe'=>$this->decimal($monto),'fecha_pago'=>now(),'metodo_pago'=>$d['metodo_pago'],'estatus'=>'Pagado','registrado_por'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
+            $pagoId=DB::table('pagos')->insertGetId(['cargo_id'=>$id,'inscripcion_id'=>$c->inscripcion_id,'folio'=>'P-'.$d['token_pago'],'concepto'=>$c->concepto,'periodo'=>$c->periodo,'importe'=>$this->decimal($monto),'fecha_pago'=>now(),'metodo_pago'=>$d['metodo_pago'],'estatus'=>'Pagado','registrado_por'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
+            \App\Services\Bitacora::registrar('pago.registrado','pagos',$pagoId,['cargo_id'=>$id,'importe'=>$this->decimal($monto),'metodo'=>$d['metodo_pago']]);
+            return $pagoId;
         },3);
         } catch(UniqueConstraintViolationException $e) { $this->error('importe','Esta solicitud ya fue registrada. Consulta el historial.'); }
         return redirect()->route('pagos.ficha',$pago)->with('exito','Pago registrado correctamente.');
@@ -163,6 +167,7 @@ class FinanzasController extends Controller
             $p=DB::table('pagos')->where('id',$id)->lockForUpdate()->first(); abort_unless($p,404);
             if ($p->estatus!=='Pagado') $this->error('motivo_cancelacion','Solo se cancela un pago registrado como Pagado.');
             DB::table('pagos')->where('id',$id)->update($d+['estatus'=>'Cancelado','cancelado_por'=>$request->user()->id,'cancelado_at'=>now(),'updated_at'=>now()]);
+            \App\Services\Bitacora::registrar('pago.cancelado','pagos',$id,['cargo_id'=>$p->cargo_id,'importe'=>$p->importe]);
         },3);
         return back()->with('exito','Pago cancelado. El historial y el motivo se conservan.');
     }

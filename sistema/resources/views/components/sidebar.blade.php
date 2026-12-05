@@ -27,7 +27,10 @@
             ['pagos','Resumen de recaudación',['administrador','cajero']],
         ]],
         ['Reportes', [['reportes.index','Reportes institucionales',['administrador','direccion']]]],
-        ['Usuarios', [
+        ['Administración', [
+            ['admin.configuracion','Configuración institucional',['administrador']],
+            ['admin.bitacora','Bitácora',['administrador']],
+            ['admin.respaldos','Respaldos',['administrador']],
             ['escolar.usuarios','Administrar usuarios',['administrador']],
             ['seguimiento.cuentas','Vincular cuentas escolares',['administrador']],
         ]],
@@ -40,7 +43,7 @@
 <div class="sa-menu-shell">
     <a class="sa-menu-brand" href="{{ route('home') }}">
         <span class="sa-menu-logo" aria-hidden="true">SA</span>
-        <span><strong>Servicio Académico</strong><small>Gestión escolar</small></span>
+        <span><strong>{{ app(\App\Services\ConfiguracionEscolar::class)->datos()->nombre }}</strong><small>Gestión escolar</small></span>
     </a>
     <nav class="sa-menu-links" aria-label="Menú principal">
         <p class="sa-menu-label">Menú principal</p>
@@ -76,7 +79,7 @@
 </div>
 <style>
 .sa-menu-shell{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;width:100%;height:100%;box-sizing:border-box;color:#fff;line-height:1.45}
-.sa-menu-brand,.sa-menu-user{display:flex!important;align-items:center;gap:10px;min-width:0;padding:8px 4px;text-decoration:none!important;color:#fff!important;overflow-wrap:anywhere}.sa-menu-brand strong,.sa-menu-user strong{display:block;font-size:15px;font-weight:650}.sa-menu-brand small,.sa-menu-user small{display:block;font-size:13px;color:#c8e0e8;margin-top:3px}.sa-menu-logo{flex:0 0 36px;height:36px;border-radius:9px;background:#0e948b;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
-.sa-menu-links{flex:1;min-height:0;overflow-y:auto;padding:15px 2px;scrollbar-width:thin}.sa-menu-label{margin:0 0 10px;padding:0 9px;font-size:12px;color:#c8e0e8;letter-spacing:.04em;text-transform:uppercase}.sa-menu-link,.sa-menu-section>summary,.sa-menu-sub>a{display:flex!important;align-items:center;gap:7px;position:relative!important;box-sizing:border-box;min-height:44px;padding:10px 12px;margin:3px 0;border-radius:8px;color:#eef8fb!important;font-size:15px!important;font-weight:550;line-height:1.35;text-decoration:none!important;white-space:normal!important;overflow-wrap:anywhere}.sa-menu-section>summary{cursor:pointer;justify-content:space-between;list-style:none}.sa-menu-section>summary::-webkit-details-marker{display:none}.sa-menu-section>summary::after{content:'▾';font-size:16px;flex:none}.sa-menu-section[open]>summary::after{content:'▴'}.sa-menu-section[open]>summary{background:#194c5e}.sa-menu-sub{padding:1px 0 5px 10px;margin-left:8px;border-left:1px solid #5b8998}.sa-menu-sub>a{font-size:14px!important;font-weight:450;min-height:44px;padding:9px 10px}.sa-menu-link[aria-current="page"],.sa-menu-sub>a[aria-current="page"]{background:#0e7490!important;color:white!important;font-weight:700;border-left:3px solid #a6e6e1}.sa-menu-link:hover,.sa-menu-sub>a:hover,.sa-menu-section>summary:hover{background:#20586b}.sa-menu-shell :is(a,summary):focus-visible{outline:3px solid #a6e6e1;outline-offset:-2px}.sa-menu-user{margin-top:auto;padding-top:12px;border-top:1px solid #41616d;flex-shrink:0}
+.sa-menu-brand,.sa-menu-user{display:flex!important;align-items:center;gap:10px;min-width:0;padding:8px 4px;text-decoration:none!important;color:#fff!important;overflow-wrap:anywhere}.sa-menu-brand strong,.sa-menu-user strong{display:block;font-size:15px;font-weight:650}.sa-menu-brand small,.sa-menu-user small{display:block;font-size:13px;color:#DFE5F0;margin-top:3px}.sa-menu-logo{flex:0 0 36px;height:36px;border-radius:9px;background:#405D91;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
+.sa-menu-links{flex:1;min-height:0;overflow-y:auto;padding:15px 2px;scrollbar-width:thin}.sa-menu-label{margin:0 0 10px;padding:0 9px;font-size:12px;color:#DFE5F0;letter-spacing:.04em;text-transform:uppercase}.sa-menu-link,.sa-menu-section>summary,.sa-menu-sub>a{display:flex!important;align-items:center;gap:7px;position:relative!important;box-sizing:border-box;min-height:44px;padding:10px 12px;margin:3px 0;border-radius:8px;color:#F2F4F8!important;font-size:15px!important;font-weight:550;line-height:1.35;text-decoration:none!important;white-space:normal!important;overflow-wrap:anywhere}.sa-menu-section>summary{cursor:pointer;justify-content:space-between;list-style:none}.sa-menu-section>summary::-webkit-details-marker{display:none}.sa-menu-section>summary::after{content:'▾';font-size:16px;flex:none}.sa-menu-section[open]>summary::after{content:'▴'}.sa-menu-section[open]>summary{background:#334765}.sa-menu-sub{padding:1px 0 5px 10px;margin-left:8px;border-left:1px solid #74819A}.sa-menu-sub>a{font-size:14px!important;font-weight:450;min-height:44px;padding:9px 10px}.sa-menu-link[aria-current="page"],.sa-menu-sub>a[aria-current="page"]{background:#405D91!important;color:white!important;font-weight:700;border-left:3px solid #E6C88F}.sa-menu-link:hover,.sa-menu-sub>a:hover,.sa-menu-section>summary:hover{background:#334765}.sa-menu-shell :is(a,summary):focus-visible{outline:3px solid #E6C88F;outline-offset:-2px}.sa-menu-user{margin-top:auto;padding-top:12px;border-top:1px solid #586781;flex-shrink:0}
 </style>
 </aside>

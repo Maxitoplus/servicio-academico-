@@ -118,7 +118,7 @@ class CatalogoController extends Controller
         [$tabla] = $this->definicion($catalogo);
         $datos = $request->validate($this->reglas($request, $catalogo));
         try {
-            DB::table($tabla)->insert($datos + ['created_at' => now(), 'updated_at' => now()]);
+            DB::transaction(function() use($tabla,$datos) { $id=DB::table($tabla)->insertGetId($datos + ['created_at' => now(), 'updated_at' => now()]); \App\Services\Bitacora::registrar('catalogo.creado',$tabla,$id); });
         } catch (UniqueConstraintViolationException $e) {
             throw ValidationException::withMessages(['registro' => 'Ya existe un registro con esos datos.']);
         }
@@ -152,7 +152,7 @@ class CatalogoController extends Controller
                     }
                 }
 
-                DB::table($tabla)->where('id', $id)->update($datos + ['updated_at' => now()]);
+                DB::table($tabla)->where('id', $id)->update($datos + ['updated_at' => now()]); \App\Services\Bitacora::registrar('catalogo.actualizado',$tabla,$id);
             });
         } catch (UniqueConstraintViolationException $e) {
             throw ValidationException::withMessages(['registro' => 'Ya existe un registro con esos datos.']);

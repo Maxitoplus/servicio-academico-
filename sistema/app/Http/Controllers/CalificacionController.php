@@ -160,7 +160,10 @@ class CalificacionController extends Controller
         }
 
         try {
-            Calificacion::create($datos);
+            DB::transaction(function() use($datos) {
+                $nota=Calificacion::create($datos);
+                \App\Services\Bitacora::registrar('calificacion.registrada','calificaciones',$nota->id,['inscripcion_id'=>$nota->inscripcion_id,'grupo_materia_id'=>$nota->grupo_materia_id,'periodo'=>$nota->periodo,'calificacion'=>$nota->calificacion]);
+            });
         } catch (UniqueConstraintViolationException $e) {
             throw ValidationException::withMessages([
                 'periodo' => 'La calificacion ya se encuentra registrada.'
