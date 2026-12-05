@@ -102,6 +102,34 @@ Route::middleware([
         ->defaults('catalogo', 'ciclos')
         ->middleware(RoleMiddleware::class.':administrador')
         ->name('ciclos');
+    Route::get('/usuarios', [\App\Http\Controllers\ControlEscolarController::class, 'index'])
+        ->defaults('modo', 'usuarios')->middleware(RoleMiddleware::class.':administrador')->name('escolar.usuarios');
+    Route::post('/usuarios', [\App\Http\Controllers\ControlEscolarController::class, 'store'])
+        ->defaults('modo', 'usuarios')->middleware(RoleMiddleware::class.':administrador')->name('escolar.usuarios.store');
+    Route::get('/tutores', [\App\Http\Controllers\ControlEscolarController::class, 'index'])
+        ->defaults('modo', 'tutores')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.tutores');
+    Route::post('/tutores', [\App\Http\Controllers\ControlEscolarController::class, 'store'])
+        ->defaults('modo', 'tutores')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.tutores.store');
+    Route::get('/vinculos', [\App\Http\Controllers\ControlEscolarController::class, 'index'])
+        ->defaults('modo', 'vinculos')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.vinculos');
+    Route::post('/vinculos', [\App\Http\Controllers\ControlEscolarController::class, 'store'])
+        ->defaults('modo', 'vinculos')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.vinculos.store');
+    Route::get('/inscripciones', [\App\Http\Controllers\ControlEscolarController::class, 'index'])
+        ->defaults('modo', 'inscripciones')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.inscripciones');
+    Route::post('/inscripciones', [\App\Http\Controllers\ControlEscolarController::class, 'store'])
+        ->defaults('modo', 'inscripciones')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.inscripciones.store');
+    Route::get('/asignaciones-docentes', [\App\Http\Controllers\ControlEscolarController::class, 'index'])
+        ->defaults('modo', 'asignaciones-docentes')->middleware(RoleMiddleware::class.':administrador')->name('escolar.asignaciones-docentes');
+    Route::post('/asignaciones-docentes', [\App\Http\Controllers\ControlEscolarController::class, 'store'])
+        ->defaults('modo', 'asignaciones-docentes')->middleware(RoleMiddleware::class.':administrador')->name('escolar.asignaciones-docentes.store');
+    Route::get('/asignaciones-materias', [\App\Http\Controllers\ControlEscolarController::class, 'index'])
+        ->defaults('modo', 'asignaciones-materias')->middleware(RoleMiddleware::class.':administrador')->name('escolar.asignaciones-materias');
+    Route::post('/asignaciones-materias', [\App\Http\Controllers\ControlEscolarController::class, 'store'])
+        ->defaults('modo', 'asignaciones-materias')->middleware(RoleMiddleware::class.':administrador')->name('escolar.asignaciones-materias.store');
+    Route::patch('/usuarios/{id}/estado', [\App\Http\Controllers\ControlEscolarController::class, 'estadoUsuario'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('escolar.usuarios.estado');
+    Route::patch('/tutores/{id}/cuenta', [\App\Http\Controllers\ControlEscolarController::class, 'cuentaTutor'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.tutores.cuenta');
+    Route::patch('/inscripciones/{id}/baja', [\App\Http\Controllers\ControlEscolarController::class, 'bajaInscripcion'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.inscripciones.baja');
+    Route::delete('/vinculos/{id}', [\App\Http\Controllers\ControlEscolarController::class, 'desvincular'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.vinculos.destroy');
     Route::post('/docentes', [\App\Http\Controllers\CatalogoController::class, 'store'])
         ->defaults('catalogo', 'docentes')
         ->middleware(RoleMiddleware::class.':administrador')

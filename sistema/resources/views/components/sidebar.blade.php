@@ -1,86 +1,69 @@
 
 <aside class="side">
-
-    <div class="side-brand">
-        <div class="brand-symbol">SA</div>
-
-        <div class="brand-details">
-            <strong>Servicio Académico</strong>
-            <small>Gestión Escolar</small>
-        </div>
+@php
+    $usuarioMenu = auth()->user();
+    $seccionesMenu = [
+        ['Inicio', [['home','Inicio',['administrador','secretaria','cajero','docente','tutor','alumno','direccion','rh']]]],
+        ['Control escolar', [
+            ['alumnos','Alumnos',['administrador','secretaria']],
+            ['escolar.inscripciones','Inscripciones',['administrador','secretaria']],
+            ['escolar.tutores','Tutores',['administrador','secretaria']],
+            ['escolar.vinculos','Vincular alumnos',['administrador','secretaria']],
+        ]],
+        ['Organización académica', [
+            ['ciclos','Ciclos escolares',['administrador']],
+            ['grupos','Grupos',['administrador','secretaria']],
+            ['docentes','Docentes',['administrador']],
+            ['materias','Materias',['administrador']],
+            ['escolar.asignaciones-docentes','Docentes por grupo',['administrador']],
+            ['escolar.asignaciones-materias','Materias por grupo',['administrador']],
+        ]],
+        ['Calificaciones', [['calificaciones','Calificaciones',['administrador']]]],
+        ['Pagos', [['pagos','Pagos',['administrador','cajero']]]],
+        ['Usuarios', [['escolar.usuarios','Usuarios',['administrador']]]],
+    ];
+    $esActualMenu = fn($nombre) => request()->routeIs($nombre, $nombre.'.*') || ($nombre==='pagos' && request()->routeIs('ficha'));
+@endphp
+<div class="sa-menu-shell">
+    <a class="sa-menu-brand" href="{{ route('home') }}">
+        <span class="sa-menu-logo" aria-hidden="true">SA</span>
+        <span><strong>Servicio Académico</strong><small>Gestión escolar</small></span>
+    </a>
+    <nav class="sa-menu-links" aria-label="Menú principal">
+        <p class="sa-menu-label">Menú principal</p>
+        @foreach($seccionesMenu as [$tituloMenu, $opcionesMenu])
+            @php
+                $permitidasMenu = array_values(array_filter($opcionesMenu, fn($opcion) => $usuarioMenu?->tieneRol(...$opcion[2]) && \Illuminate\Support\Facades\Route::has($opcion[0])));
+                $grupoMenu = count($opcionesMenu) > 1;
+                $abiertoMenu = count(array_filter($permitidasMenu, fn($opcion) => $esActualMenu($opcion[0]))) > 0;
+            @endphp
+            @if(count($permitidasMenu))
+                @if($grupoMenu)
+                    <details class="sa-menu-section" @if($abiertoMenu) open @endif>
+                        <summary>{{ $tituloMenu }}</summary>
+                        <div class="sa-menu-sub">
+                            @foreach($permitidasMenu as [$rutaMenu,$textoMenu,$rolesMenu])
+                                <a href="{{ route($rutaMenu) }}" @if($esActualMenu($rutaMenu)) aria-current="page" @endif>{{ $textoMenu }}</a>
+                            @endforeach
+                        </div>
+                    </details>
+                @else
+                    @php
+                        [$rutaMenu,$textoMenu,$rolesMenu] = $permitidasMenu[0];
+                    @endphp
+                    <a class="sa-menu-link" href="{{ route($rutaMenu) }}" @if($esActualMenu($rutaMenu)) aria-current="page" @endif>{{ $textoMenu }}</a>
+                @endif
+            @endif
+        @endforeach
+    </nav>
+    <div class="sa-menu-user">
+        <span class="sa-menu-logo" aria-hidden="true">{{ mb_strtoupper(mb_substr($usuarioMenu?->name ?? 'U',0,1)) }}</span>
+        <span><strong>{{ $usuarioMenu?->name ?? 'Usuario' }}</strong><small>{{ $usuarioMenu?->nombre_rol ?? 'Sin rol' }}</small></span>
     </div>
-
-    <div class="side-menu">
-        <p class="menu-heading">MENÚ PRINCIPAL</p>
-
-        @if(auth()->user()?->tieneRol('administrador'))
-            <a href="{{ route('ciclos') }}" class="btn s">Ciclos escolares</a>
-            <a href="{{ route('calificaciones') }}" class="btn s">
-                Calificaciones
-            </a>
-        @endif
-
-        @if(auth()->user()?->tieneRol('administrador'))
-
-            <a href="{{ route('home') }}"
-               class="side-link {{ request()->routeIs('home') ? 'active' : '' }}"
-               @if(request()->routeIs('home')) aria-current="page" @endif>
-                <span class="side-icon">⌂</span>
-                <span>Inicio</span>
-            </a>
-
-            <a href="{{ route('alumnos') }}"
-               class="side-link {{ request()->routeIs('alumnos') ? 'active' : '' }}"
-               @if(request()->routeIs('alumnos')) aria-current="page" @endif>
-                <span class="side-icon">♙</span>
-                <span>Alumnos</span>
-            </a>
-
-            <a href="{{ route('docentes') }}"
-               class="side-link {{ request()->routeIs('docentes') ? 'active' : '' }}"
-               @if(request()->routeIs('docentes')) aria-current="page" @endif>
-                <span class="side-icon">♧</span>
-                <span>Docentes</span>
-            </a>
-
-            <a href="{{ route('grupos') }}"
-               class="side-link {{ request()->routeIs('grupos') ? 'active' : '' }}"
-               @if(request()->routeIs('grupos')) aria-current="page" @endif>
-                <span class="side-icon">▦</span>
-                <span>Grupos</span>
-            </a>
-
-            <a href="{{ route('materias') }}"
-               class="side-link {{ request()->routeIs('materias') ? 'active' : '' }}"
-               @if(request()->routeIs('materias')) aria-current="page" @endif>
-                <span class="side-icon">▤</span>
-                <span>Materias</span>
-            </a>
-
-        @endif
-
-        <p class="menu-heading menu-heading-space">
-            ADMINISTRACIÓN
-        </p>
-
-        <a href="{{ route('pagos') }}"
-           class="side-link {{ request()->routeIs('pagos', 'ficha') ? 'active' : '' }}"
-           @if(request()->routeIs('pagos', 'ficha')) aria-current="page" @endif>
-            <span class="side-icon">$</span>
-            <span>Pagos</span>
-        </a>
-
-    </div>
-
-    <div class="side-footer">
-        <div class="user-avatar">
-            {{ mb_strtoupper(mb_substr((auth()->user()?->name ?? 'Invitado'), 0, 1)) }}
-        </div>
-
-        <div class="side-user">
-            <strong>{{ (auth()->user()?->name ?? 'Invitado') }}</strong>
-            <small>{{ (auth()->user()?->nombre_rol ?? 'Sin rol') }}</small>
-        </div>
-    </div>
-
+</div>
+<style>
+.sa-menu-shell{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;width:100%;height:100%;box-sizing:border-box;color:#fff;line-height:1.45}
+.sa-menu-brand,.sa-menu-user{display:flex!important;align-items:center;gap:10px;min-width:0;padding:8px 4px;text-decoration:none!important;color:#fff!important;overflow-wrap:anywhere}.sa-menu-brand strong,.sa-menu-user strong{display:block;font-size:15px;font-weight:650}.sa-menu-brand small,.sa-menu-user small{display:block;font-size:13px;color:#c8e0e8;margin-top:3px}.sa-menu-logo{flex:0 0 36px;height:36px;border-radius:9px;background:#0e948b;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
+.sa-menu-links{flex:1;min-height:0;overflow-y:auto;padding:15px 2px;scrollbar-width:thin}.sa-menu-label{margin:0 0 10px;padding:0 9px;font-size:12px;color:#c8e0e8;letter-spacing:.04em;text-transform:uppercase}.sa-menu-link,.sa-menu-section>summary,.sa-menu-sub>a{display:flex!important;align-items:center;gap:7px;position:relative!important;box-sizing:border-box;min-height:44px;padding:10px 12px;margin:3px 0;border-radius:8px;color:#eef8fb!important;font-size:15px!important;font-weight:550;line-height:1.35;text-decoration:none!important;white-space:normal!important;overflow-wrap:anywhere}.sa-menu-section>summary{cursor:pointer;justify-content:space-between;list-style:none}.sa-menu-section>summary::-webkit-details-marker{display:none}.sa-menu-section>summary::after{content:'▾';font-size:16px;flex:none}.sa-menu-section[open]>summary::after{content:'▴'}.sa-menu-section[open]>summary{background:#194c5e}.sa-menu-sub{padding:1px 0 5px 10px;margin-left:8px;border-left:1px solid #5b8998}.sa-menu-sub>a{font-size:14px!important;font-weight:450;min-height:44px;padding:9px 10px}.sa-menu-link[aria-current="page"],.sa-menu-sub>a[aria-current="page"]{background:#0e7490!important;color:white!important;font-weight:700;border-left:3px solid #a6e6e1}.sa-menu-link:hover,.sa-menu-sub>a:hover,.sa-menu-section>summary:hover{background:#20586b}.sa-menu-shell :is(a,summary):focus-visible{outline:3px solid #a6e6e1;outline-offset:-2px}.sa-menu-user{margin-top:auto;padding-top:12px;border-top:1px solid #41616d;flex-shrink:0}
+</style>
 </aside>

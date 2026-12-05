@@ -14,7 +14,8 @@
     </div>
 @endif
 <section class="card cat-panel">
-    <h2>{{ $edicion ? 'Editar registro #'.$edicion->id : 'Nuevo registro' }}</h2>
+    <details class="sa-form-toggle" @if($edicion || $errors->any() || $registros->total() === 0) open @endif>
+    <summary>{{ $edicion ? 'Editar registro' : 'Nuevo registro' }}</summary>
     <form method="POST" action="{{ $edicion ? route($catalogo.'.update', $edicion->id) : route($catalogo.'.store') }}">
         @csrf
         @if($edicion) @method('PUT') @endif
@@ -42,6 +43,7 @@
         <button class="btn p" type="submit">{{ $edicion ? 'Guardar cambios' : 'Registrar' }}</button>
         @if($edicion)<a class="btn s" href="{{ route($catalogo) }}">Cancelar edición</a>@endif
     </form>
+    </details>
 </section>
 <section class="card cat-panel">
     <form method="GET" action="{{ route($catalogo) }}" class="cat-search">
@@ -54,17 +56,17 @@
 <section class="card tw cat-table">
     <table>
         <caption>Registros: {{ $registros->total() }}</caption>
-        <thead><tr><th>ID</th>@foreach($campos as $campo)<th>{{ $campo[0] }}</th>@endforeach<th>Acciones</th></tr></thead>
+        <thead><tr>@foreach($campos as $campo)<th scope="col">{{ str_replace(' (opcional)', '', $campo[0]) }}</th>@endforeach<th scope="col">Acciones</th></tr></thead>
         <tbody>
             @forelse($registros as $registro)
-                <tr><td>{{ $registro->id }}</td>
+                <tr>
                     @foreach($campos as $clave => $campo)
                         <td>{{ $campo[1] === 'select' ? ($campo[2][$registro->{$clave}] ?? 'Sin asignar') : ($registro->{$clave} ?? '—') }}</td>
                     @endforeach
                     <td><a class="btn s" href="{{ route($catalogo, ['editar' => $registro->id]) }}">Editar</a></td>
                 </tr>
             @empty
-                <tr><td colspan="{{ count($campos)+2 }}">No hay registros.</td></tr>
+                <tr><td colspan="{{ count($campos)+1 }}">No hay registros.</td></tr>
             @endforelse
         </tbody>
     </table>
@@ -76,5 +78,12 @@
 </section>
 <style>
 .cat-panel{padding:22px;margin:18px 0}.cat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}.cat-field{display:flex;flex-direction:column;gap:8px}.cat-field label,.cat-search label{font-weight:600}.cat-field input,.cat-field select,.cat-search input{padding:10px 12px;border:1px solid #b8c5ce;border-radius:7px;background:#fff;color:#173343;width:100%}.cat-search{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.cat-search input{flex:1;min-width:150px}.cat-table{overflow-x:auto}.cat-success,.cat-error{padding:14px;border-radius:8px;margin:12px 0}.cat-success{background:#dcfce7;color:#166534}.cat-error{background:#fee2e2;color:#991b1b}@media(max-width:760px){.cat-grid{grid-template-columns:1fr}}
+
+.sa-form-toggle > summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;box-sizing:border-box;padding:10px 14px;background:#0e7490;color:#fff;border-radius:8px;cursor:pointer;font-size:16px;font-weight:650;list-style:none}
+.sa-form-toggle > summary::-webkit-details-marker{display:none}.sa-form-toggle > summary::after{content:'Abrir +';font-size:14px;font-weight:500}.sa-form-toggle[open] > summary::after{content:'Cerrar −'}
+.sa-form-toggle > form{margin-top:18px}.sa-form-toggle > p{margin:14px 0;color:#344b59;font-size:15px;line-height:1.5}
+.sa-form-toggle summary:focus-visible,.ce-panel :is(a,button,input,select):focus-visible,.cat-panel :is(a,button,input,select):focus-visible,.ce-table :is(a,button,input,select):focus-visible,.cat-table :is(a,button,input,select):focus-visible{outline:3px solid #1687a7;outline-offset:3px}
+.ce-panel,.cat-panel,.ce-table,.cat-table{font-size:16px;line-height:1.5}.ce-field label,.cat-field label,.cat-search label{font-size:16px}.ce-field input,.ce-field select,.cat-field input,.cat-field select,.cat-search input{font-size:16px;min-height:44px;box-sizing:border-box}.ce-panel .btn,.cat-panel .btn,.ce-table .btn,.cat-table .btn{min-height:44px;font-size:15px;box-sizing:border-box}
+.ce-table table th,.cat-table table th{font-size:15px;color:#334b59;padding:12px 10px}.ce-table table td,.cat-table table td{font-size:15px;padding:13px 10px;line-height:1.5;overflow-wrap:anywhere}.ce-table table caption,.cat-table table caption{font-size:16px;font-weight:600;padding:12px}.sa-cell-main{display:block;font-weight:550;color:#173343}.sa-cell-sub{display:block;font-size:14px;color:#49606d;margin-top:2px}
 </style>
 @endsection
