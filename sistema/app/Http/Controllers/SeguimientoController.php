@@ -47,11 +47,49 @@ class SeguimientoController extends Controller
     private function horariosQuery() {
         return DB::table('horarios as h')->join('grupo_materias as gm','gm.id','=','h.grupo_materia_id')->join('grupos as g','g.id','=','gm.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->join('materias as m','m.id','=','gm.materia_id')->leftJoin('docentes as d','d.id','=','gm.docente_id')->select('h.*','g.grado','g.nombre_grupo','c.nombre as ciclo','m.nombre as materia','d.nombres as docente','d.apellidos');
     }
-    public function horarios() {
-        $materias=$this->materias()->where('c.activo',true)->where('m.activa',true)->where('d.estatus','Activo')->orderBy('g.grado')->orderBy('g.nombre_grupo')->orderBy('m.nombre')->get();
-        $horarios=$this->horariosQuery()->orderBy('h.dia')->orderBy('h.inicio')->paginate(15);
+    public function horarios(Request $request) {
+        $d=$request->validate(['grupo_id'=>'nullable|integer|exists:grupos,id']);
+        $grupos=DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')
+            ->select('g.id','g.grado','g.nombre_grupo','c.nombre as ciclo','c.activo')
+            ->orderByDesc('c.activo')->orderByDesc('c.fecha_inicio')->orderBy('g.grado')->orderBy('g.nombre_grupo')->get();
+        $conClases=$this->horariosQuery()->select('g.id')->distinct()->pluck('g.id')->map(fn($id)=>(int)$id)->all();
+        $grupo=isset($d['grupo_id']) ? $grupos->firstWhere('id',(int)$d['grupo_id']) :
+            ($grupos->first(fn($g)=>$g->activo && in_array((int)$g->id,$conClases,true)) ?? $grupos->first());
+        $materias=$grupo ? $this->materias()->where('gm.grupo_id',$grupo->id)->where('c.activo',true)->where('m.activa',true)->where('d.estatus','Activo')->orderBy('m.nombre')->get() : collect();
+        $horarios=$grupo ? $this->horariosQuery()->where('g.id',$grupo->id)->orderBy('h.dia')->orderBy('h.inicio')->orderBy('h.id')->get() : collect();
         $dias=self::DIAS;
-        return $this->vista('horarios',compact('materias','horarios','dias'));
+        // Intervalos reales; una clase larga ocupa varias filas si otra jornada divide ese intervalo.
+        $limites=$horarios->flatMap(fn($h)=>[substr($h->inicio,0,5),substr($h->fin,0,5)])->unique()->sort()->values()->all();
+        $filas=[]; $conflictos=false;
+        foreach ($horarios->groupBy('dia') as $clases) {
+            $finAnterior='';
+            foreach ($clases as $h) {
+                if (substr($h->inicio,0,5)<$finAnterior) $conflictos=true;
+                $finAnterior=max($finAnterior,substr($h->fin,0,5));
+            }
+        }
+        if ($conflictos) {
+            // No ocultar datos antiguos inconsistentes: mostrar cada intervalo exacto y todas sus clases.
+            $pares=$horarios->groupBy(fn($h)=>substr($h->inicio,0,5).'|'.substr($h->fin,0,5))->sortKeys();
+            foreach ($pares as $par=>$clases) {
+                [$inicio,$fin]=explode('|',$par);
+                $celdas=[];
+                foreach ($dias as $id=>$dia) $celdas[$id]=['span'=>1,'clases'=>$clases->where('dia',$id)->values()];
+                $filas[]=['inicio'=>$inicio,'fin'=>$fin,'celdas'=>$celdas];
+            }
+        } else {
+            for ($i=0;$i<count($limites)-1;$i++) {
+                $celdas=[];
+                foreach ($dias as $id=>$dia) {
+                    $h=$horarios->first(fn($h)=>(int)$h->dia===$id && substr($h->inicio,0,5)<=$limites[$i] && substr($h->fin,0,5)>$limites[$i]);
+                    if ($h && substr($h->inicio,0,5)!==$limites[$i]) continue;
+                    $span=$h ? array_search(substr($h->fin,0,5),$limites,true)-$i : 1;
+                    $celdas[$id]=['span'=>$span,'clases'=>$h?collect([$h]):collect()];
+                }
+                $filas[]=['inicio'=>$limites[$i],'fin'=>$limites[$i+1],'celdas'=>$celdas];
+            }
+        }
+        return $this->vista('horarios',compact('grupos','grupo','materias','horarios','dias','filas','conflictos'));
     }
     public function guardarHorario(Request $request) {
         $d=$request->validate(['grupo_materia_id'=>'required|integer|exists:grupo_materias,id','dia'=>'required|integer|between:1,5','inicio'=>'required|date_format:H:i','fin'=>'required|date_format:H:i|after:inicio','aula'=>'nullable|string|max:50']);

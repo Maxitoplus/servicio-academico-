@@ -291,6 +291,20 @@ class IntegracionEscolarTest extends TestCase
         $this->get('/informes?tipo=cuenta&pendientes=1')->assertOk()->assertViewHas('registros',fn($p)=>$p->total()===2);
     }
 
+    public function test_horario_semanal_separa_grupos_y_respeta_intervalos(): void
+    {
+        $this->actingAs($this->admin);
+        $this->postJson('/horarios',['grupo_materia_id'=>$this->gm,'dia'=>1,'inicio'=>'08:00','fin'=>'10:00','aula'=>'Aula A'])->assertRedirect();
+        $this->postJson('/horarios',['grupo_materia_id'=>$this->gm,'dia'=>2,'inicio'=>'09:00','fin'=>'10:00','aula'=>'Aula A'])->assertRedirect();
+        $this->postJson('/horarios',['grupo_materia_id'=>$this->gmOtro,'dia'=>1,'inicio'=>'08:00','fin'=>'09:00','aula'=>'Aula B'])->assertRedirect();
+        $this->get('/horarios?grupo_id='.$this->g)->assertOk()
+            ->assertViewHas('horarios',fn($h)=>$h->count()===2 && $h->every(fn($c)=>(int)$c->grupo_materia_id===$this->gm))
+            ->assertViewHas('filas',fn($f)=>count($f)===2 && $f[0]['celdas'][1]['span']===2 && !isset($f[1]['celdas'][1]))
+            ->assertSee('Horario semanal')->assertDontSee('Aula B');
+        $this->getJson('/horarios?grupo_id=999999')->assertUnprocessable()->assertJsonValidationErrors('grupo_id');
+        $this->actingAs($this->tutor)->get('/horarios?grupo_id='.$this->g)->assertForbidden();
+    }
+
     public function test_pantallas_principales_renderizan(): void
     {
         $this->actingAs($this->admin);
