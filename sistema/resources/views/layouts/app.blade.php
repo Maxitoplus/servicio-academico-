@@ -74,6 +74,7 @@
     </div>
 
     {{-- Scripts adicionales de cada vista --}}
+    @include('components.confirmacion-modal')
     @stack('scripts')
 
 </body>

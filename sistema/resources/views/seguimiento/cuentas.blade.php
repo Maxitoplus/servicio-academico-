@@ -11,7 +11,7 @@
     @forelse($personas as $p)
     <tr><td><strong>{{ $p->nombres }} {{ $p->apellidos }}</strong><span class="ac-small">{{ $p->clave }}</span></td><td>
         @if($p->user_id){{ $p->cuenta }} @elseif($cuentas[$tipo]->isEmpty()) No hay cuentas disponibles. @else
-        <form method="POST" action="{{ route('seguimiento.cuentas.vincular',[$tipo,$p->id]) }}" class="ac-field" onsubmit="return confirm('¿Vincular esta cuenta al expediente seleccionado?')">@csrf @method('PATCH')
+        <form method="POST" action="{{ route('seguimiento.cuentas.vincular',[$tipo,$p->id]) }}" class="ac-field" data-confirm="¿Vincular esta cuenta al expediente seleccionado?">@csrf @method('PATCH')
             <select name="user_id" required aria-label="Cuenta para {{ $p->clave }}"><option value="">Selecciona la cuenta</option>@foreach($cuentas[$tipo] as $id=>$email)<option value="{{ $id }}">{{ $email }}</option>@endforeach</select><button class="btn p">Vincular cuenta</button>
         </form>@endif
     </td></tr>

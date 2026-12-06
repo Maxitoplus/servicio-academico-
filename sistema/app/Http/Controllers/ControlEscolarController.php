@@ -45,10 +45,10 @@ class ControlEscolarController extends Controller
             ], DB::table('tutores as t')->leftJoin('users as u','u.id','=','t.user_id')->select('t.id','t.nombres','t.apellido_paterno','t.apellido_materno','t.telefono','t.email','u.email as cuenta'), ['nombres'=>'Nombres','apellido_paterno'=>'Apellido paterno','apellido_materno'=>'Apellido materno','telefono'=>'Teléfono','email'=>'Correo','cuenta'=>'Cuenta vinculada']],
             'vinculos' => ['Vincular alumnos y tutores', [
                 'alumno_id'=>$select('Alumno',$o['alumnos']), 'tutor_id'=>$select('Tutor',$o['tutores']), 'parentesco'=>$select('Parentesco',['Padre'=>'Padre','Madre'=>'Madre','Tutor legal'=>'Tutor legal','Otro'=>'Otro']), 'es_principal'=>$select('Contacto principal',[0=>'No',1=>'Sí']),
-            ], DB::table('alumno_tutor as v')->join('alumnos as a','a.id','=','v.alumno_id')->join('tutores as t','t.id','=','v.tutor_id')->select('v.id','a.matricula','a.nombres as alumno','t.nombres as tutor','t.apellido_paterno','v.parentesco','v.es_principal'), ['matricula'=>'Matrícula','alumno'=>'Alumno','tutor'=>'Tutor','apellido_paterno'=>'Apellido del tutor','parentesco'=>'Parentesco','es_principal'=>'Principal']],
+            ], DB::table('alumno_tutor as v')->join('alumnos as a','a.id','=','v.alumno_id')->join('tutores as t','t.id','=','v.tutor_id')->select('v.id','a.matricula','a.nombres as alumno','a.apellido_paterno as alumno_paterno','a.apellido_materno as alumno_materno','t.nombres as tutor','t.apellido_paterno','t.apellido_materno as tutor_materno','v.parentesco','v.es_principal'), ['matricula'=>'Matrícula','alumno'=>'Alumno','tutor'=>'Tutor','apellido_paterno'=>'Apellido del tutor','parentesco'=>'Parentesco','es_principal'=>'Principal']],
             'inscripciones' => ['Inscripciones', [
                 'alumno_id'=>$select('Alumno',$o['alumnos']), 'grupo_id'=>$select('Grupo del ciclo activo',$o['grupos']), 'fecha_inscripcion'=>$texto('Fecha de inscripción',10,true,'date'),
-            ], DB::table('inscripciones as i')->join('alumnos as a','a.id','=','i.alumno_id')->join('grupos as g','g.id','=','i.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->select('i.id','a.matricula','a.nombres','a.apellido_paterno','g.grado','g.nombre_grupo','c.nombre as ciclo','i.fecha_inscripcion','i.estatus'), ['matricula'=>'Matrícula','nombres'=>'Alumno','apellido_paterno'=>'Apellido','grado'=>'Grado','nombre_grupo'=>'Grupo','ciclo'=>'Ciclo','fecha_inscripcion'=>'Fecha','estatus'=>'Estado']],
+            ], DB::table('inscripciones as i')->join('alumnos as a','a.id','=','i.alumno_id')->join('grupos as g','g.id','=','i.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->select('i.id','a.matricula','a.nombres','a.apellido_paterno','a.apellido_materno','g.grado','g.nombre_grupo','c.nombre as ciclo','i.fecha_inscripcion','i.estatus'), ['matricula'=>'Matrícula','nombres'=>'Alumno','apellido_paterno'=>'Apellido','grado'=>'Grado','nombre_grupo'=>'Grupo','ciclo'=>'Ciclo','fecha_inscripcion'=>'Fecha','estatus'=>'Estado']],
             'asignaciones-docentes' => ['Docentes por grupo', [
                 'grupo_id'=>$select('Grupo',$o['grupos']), 'docente_id'=>$select('Docente',$o['docentes']), 'tipo_asignacion'=>$select('Tipo',['Titular'=>'Titular','Auxiliar'=>'Auxiliar']),
             ], DB::table('grupo_docente as x')->join('grupos as g','g.id','=','x.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->join('docentes as d','d.id','=','x.docente_id')->select('x.id','g.grado','g.nombre_grupo','c.nombre as ciclo','d.nombres','d.apellidos','x.tipo_asignacion'), ['grado'=>'Grado','nombre_grupo'=>'Grupo','ciclo'=>'Ciclo','nombres'=>'Docente','apellidos'=>'Apellidos','tipo_asignacion'=>'Asignación']],
@@ -62,6 +62,77 @@ class ControlEscolarController extends Controller
             if (!empty($f['buscar'])) $query->where(fn($q)=>$q->where('name','like','%'.$f['buscar'].'%')->orWhere('email','like','%'.$f['buscar'].'%'));
             if (!empty($f['rol'])) $query->where('rol',$f['rol']);
             if (isset($f['activo'])) $query->where('activo',(int)$f['activo']);
+        }
+        $filtros = [];
+        $campoFiltro = fn($label,$options=null,$placeholder='') => ['label'=>$label,'options'=>$options,'placeholder'=>$placeholder];
+        if ($modo !== 'usuarios') {
+            $reglas = ['buscar'=>'nullable|string|max:120'];
+            $columnasBusqueda = match($modo) {
+                'tutores'=>['t.nombres','t.apellido_paterno','t.apellido_materno','t.email','t.telefono','u.email'],
+                'vinculos'=>['a.nombres','a.apellido_paterno','a.apellido_materno','a.matricula'],
+                'inscripciones'=>['a.nombres','a.apellido_paterno','a.apellido_materno','a.matricula'],
+                'asignaciones-docentes'=>['d.nombres','d.apellidos','d.numero_empleado'],
+                'asignaciones-materias'=>['m.nombre','m.clave','d.nombres','d.apellidos'],
+            };
+            $filtros['buscar'] = $campoFiltro(match($modo) {
+                'tutores'=>'Buscar tutor', 'asignaciones-docentes'=>'Buscar docente',
+                'asignaciones-materias'=>'Buscar materia o docente', default=>'Buscar alumno',
+            },null,match($modo) {
+                'tutores'=>'Nombre, correo o teléfono', 'asignaciones-docentes'=>'Nombre o número de empleado',
+                'asignaciones-materias'=>'Materia, clave o docente', default=>'Nombre completo o matrícula',
+            });
+            if (in_array($modo,['inscripciones','asignaciones-docentes','asignaciones-materias'],true)) {
+                $reglas += ['ciclo_id'=>'nullable|integer|exists:ciclos_escolares,id','grupo_id'=>'nullable|integer|exists:grupos,id'];
+                $filtros['ciclo_id']=$campoFiltro('Ciclo escolar',DB::table('ciclos_escolares')->orderByDesc('fecha_inicio')->pluck('nombre','id')->all());
+                $filtros['grupo_id']=$campoFiltro('Grupo',DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->select('g.id','g.grado','g.nombre_grupo','c.nombre as ciclo')->orderByDesc('c.fecha_inicio')->orderBy('g.grado')->orderBy('g.nombre_grupo')->get()->mapWithKeys(fn($g)=>[$g->id=>$g->grado.'° '.$g->nombre_grupo.' · '.$g->ciclo])->all());
+            }
+            if ($modo==='inscripciones') {
+                $reglas['estatus']='nullable|in:Activa,Baja,Finalizada';
+                $filtros['estatus']=$campoFiltro('Estado',['Activa'=>'Activa','Baja'=>'Baja','Finalizada'=>'Finalizada']);
+            } elseif ($modo==='tutores') {
+                $reglas += ['cuenta'=>'nullable|in:con,sin','hijos'=>'nullable|in:con,sin'];
+                $filtros['cuenta']=$campoFiltro('Cuenta de acceso',['con'=>'Con cuenta','sin'=>'Sin cuenta']);
+                $filtros['hijos']=$campoFiltro('Alumnos vinculados',['con'=>'Con alumnos','sin'=>'Sin alumnos']);
+                $query->selectSub(DB::table('alumno_tutor as at')->selectRaw('count(*)')->whereColumn('at.tutor_id','t.id'),'total_alumnos');
+            } elseif ($modo==='vinculos') {
+                $reglas += ['tutor'=>'nullable|string|max:120','parentesco'=>'nullable|in:Padre,Madre,Tutor legal,Otro','principal'=>'nullable|in:0,1'];
+                $filtros['tutor']=$campoFiltro('Buscar tutor',null,'Nombre o apellido');
+                $filtros['parentesco']=$campoFiltro('Parentesco',['Padre'=>'Padre','Madre'=>'Madre','Tutor legal'=>'Tutor legal','Otro'=>'Otro']);
+                $filtros['principal']=$campoFiltro('Contacto principal',[1=>'Sí',0=>'No']);
+            } elseif ($modo==='asignaciones-docentes') {
+                $reglas['tipo_asignacion']='nullable|in:Titular,Auxiliar';
+                $filtros['tipo_asignacion']=$campoFiltro('Asignación',['Titular'=>'Titular','Auxiliar'=>'Auxiliar']);
+            } elseif ($modo==='asignaciones-materias') {
+                $reglas['materia_id']='nullable|integer|exists:materias,id';
+                $filtros['materia_id']=$campoFiltro('Materia',DB::table('materias')->orderBy('nombre')->pluck('nombre','id')->all());
+            }
+            $f=$request->validate($reglas);
+            // Cada palabra debe coincidir con alguna columna; todas las condiciones se combinan.
+            $buscar=function($texto,$columnas) use ($query) {
+                foreach (preg_split('/\s+/u',trim($texto),-1,PREG_SPLIT_NO_EMPTY) as $palabra) {
+                    $query->where(function($q) use($columnas,$palabra) {
+                        foreach ($columnas as $columna) $q->orWhere($columna,'like','%'.$palabra.'%');
+                    });
+                }
+            };
+            if (!empty($f['buscar'])) $buscar($f['buscar'],$columnasBusqueda);
+            if (!empty($f['tutor'])) $buscar($f['tutor'],['t.nombres','t.apellido_paterno','t.apellido_materno']);
+            if (isset($f['ciclo_id'])) $query->where('g.ciclo_escolar_id',$f['ciclo_id']);
+            if (isset($f['grupo_id'])) $query->where('g.id',$f['grupo_id']);
+            if (isset($f['estatus'])) $query->where('i.estatus',$f['estatus']);
+            if (isset($f['parentesco'])) $query->where('v.parentesco',$f['parentesco']);
+            if (isset($f['principal'])) $query->where('v.es_principal',(int)$f['principal']);
+            if (isset($f['tipo_asignacion'])) $query->where('x.tipo_asignacion',$f['tipo_asignacion']);
+            if (isset($f['materia_id'])) $query->where('m.id',$f['materia_id']);
+            if (isset($f['cuenta'])) {
+                if ($f['cuenta']==='con') $query->whereNotNull('t.user_id');
+                else $query->whereNull('t.user_id');
+            }
+            if (isset($f['hijos'])) {
+                $vinculo=DB::table('alumno_tutor as av')->selectRaw('1')->whereColumn('av.tutor_id','t.id');
+                if ($f['hijos']==='con') $query->whereExists($vinculo);
+                else $query->whereNotExists($vinculo);
+            }
         }
         // Nunca se consultan contraseñas ni secretos 2FA para la vista.
         $columnaOrden = match ($modo) {
@@ -78,7 +149,7 @@ class ControlEscolarController extends Controller
             ->orderByDesc($columnaOrden)
             ->paginate(15)
             ->withQueryString();
-        return response()->view('control-escolar.index', compact('modo','titulo','campos','registros','columnas','o'))->header('Cache-Control','private, no-store');
+        return response()->view('control-escolar.index', compact('modo','titulo','campos','registros','columnas','o','filtros'))->header('Cache-Control','private, no-store');
     }
 
     private function error(string $campo, string $mensaje): never

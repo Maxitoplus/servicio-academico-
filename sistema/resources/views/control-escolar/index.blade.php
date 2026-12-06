@@ -5,8 +5,8 @@
 @if(session('exito'))<div class="ce-ok" role="status">{{ session('exito') }}</div>@endif
 @if($errors->any())<div class="ce-error" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
 <section class="card ce-panel">
-    <details class="sa-form-toggle" @if($errors->any() || $registros->total() === 0) open @endif>
-    <summary>Nuevo registro</summary>
+    <details class="sa-form-toggle" @if($errors->any()) open @endif>
+    <summary>{{ match($modo) {'inscripciones'=>'Nueva inscripción','tutores'=>'Registrar tutor','vinculos'=>'Vincular alumno y tutor','usuarios'=>'Nuevo usuario',default=>'Nueva asignación'} }}</summary>
     @if($modo==='asignaciones-materias')<p>Si la materia ya existe en el grupo, se asignará el docente únicamente cuando no haya calificaciones registradas.</p>@endif
     @if($modo==='tutores')<p>La cuenta de acceso es opcional. Puedes vincular una cuenta de tutor existente después.</p>@endif
     <form method="POST" action="{{ route('escolar.'.$modo.'.store') }}">
@@ -38,12 +38,36 @@
     <div class="sa-field"><label for="estado-filtro">Estado</label><select id="estado-filtro" name="activo"><option value="">Todos</option><option value="1" @selected(request('activo')==='1')>Activo</option><option value="0" @selected(request('activo')==='0')>Inactivo</option></select></div></div>
     <div class="sa-actions"><button class="btn p">Buscar</button><a class="btn s" href="{{ route('escolar.usuarios') }}">Limpiar</a></div>
 </form></section>
+@elseif($filtros)
+<section class="card ce-filtros" aria-labelledby="ce-filtros-titulo">
+    <h2 id="ce-filtros-titulo">Buscar y filtrar</h2>
+    <form method="GET" action="{{ route('escolar.'.$modo) }}">
+        <div class="ce-filtros-grid">
+            @foreach($filtros as $clave=>$filtro)
+                <div class="ce-field">
+                    <label for="filtro-{{ $clave }}">{{ $filtro['label'] }}</label>
+                    @if(is_array($filtro['options']))
+                        <select id="filtro-{{ $clave }}" name="{{ $clave }}">
+                            <option value="">Todos</option>
+                            @foreach($filtro['options'] as $valor=>$nombre)
+                                <option value="{{ $valor }}" @selected((string)request($clave,'')===(string)$valor)>{{ $nombre }}</option>
+                            @endforeach
+                        </select>
+                    @else
+                        <input id="filtro-{{ $clave }}" name="{{ $clave }}" value="{{ request($clave) }}" placeholder="{{ $filtro['placeholder'] }}" maxlength="120">
+                    @endif
+                </div>
+            @endforeach
+        </div>
+        <div class="ce-filter-actions"><a class="btn s" href="{{ route('escolar.'.$modo) }}">Limpiar</a><button class="btn p" type="submit">Aplicar filtros</button></div>
+    </form>
+</section>
 @endif
 <section class="card tw ce-table">
     @php
         $encabezados = match($modo) {
             'usuarios' => ['Usuario', 'Rol', 'Estado'],
-            'tutores' => ['Tutor', 'Contacto', 'Cuenta de acceso'],
+            'tutores' => ['Tutor', 'Contacto', 'Cuenta de acceso', 'Alumnos'],
             'vinculos' => ['Alumno', 'Tutor', 'Parentesco', 'Principal'],
             'inscripciones' => ['Alumno', 'Grupo y ciclo', 'Fecha', 'Estado'],
             'asignaciones-docentes' => ['Grupo y ciclo', 'Docente', 'Tipo de asignación'],
@@ -52,7 +76,7 @@
         };
         $conAcciones = in_array($modo, ['usuarios','tutores','vinculos','inscripciones'], true);
     @endphp
-    <table><caption>Registros: {{ $registros->total() }}</caption>
+    <table><caption>Resultados <span>{{ $registros->total() }} registros</span></caption>
         <thead><tr>@foreach($encabezados as $etiqueta)<th scope="col">{{ $etiqueta }}</th>@endforeach @if($conAcciones)<th scope="col">Acciones</th>@endif</tr></thead>
         <tbody>
         @forelse($registros as $r)
@@ -61,9 +85,9 @@
                 $docente = trim(($r->nombres ?? '').' '.($r->apellidos ?? ''));
                 $celdas = match($modo) {
                     'usuarios' => [[$r->name,$r->email],[(new \App\Models\User(['rol'=>$r->rol]))->nombre_rol],[$r->activo ? 'Activo' : 'Inactivo']],
-                    'tutores' => [[trim($r->nombres.' '.$r->apellido_paterno.' '.($r->apellido_materno ?? ''))],[$r->telefono ?? 'Sin teléfono',$r->email ?? ''],[$r->cuenta ?? 'Sin vincular']],
-                    'vinculos' => [[$r->alumno,$r->matricula],[$r->tutor.' '.$r->apellido_paterno],[$r->parentesco ?? '—'],[$r->es_principal ? 'Sí' : 'No']],
-                    'inscripciones' => [[$r->nombres.' '.$r->apellido_paterno,$r->matricula],[$grupo,$r->ciclo],[$r->fecha_inscripcion],[$r->estatus]],
+                    'tutores' => [[trim($r->nombres.' '.$r->apellido_paterno.' '.($r->apellido_materno ?? ''))],[$r->telefono ?? 'Sin teléfono',$r->email ?? ''],[$r->cuenta ?? 'Sin vincular'],[(string)$r->total_alumnos]],
+                    'vinculos' => [[trim($r->alumno.' '.$r->alumno_paterno.' '.($r->alumno_materno ?? '')),$r->matricula],[trim($r->tutor.' '.$r->apellido_paterno.' '.($r->tutor_materno ?? ''))],[$r->parentesco ?? '—'],[$r->es_principal ? 'Sí' : 'No']],
+                    'inscripciones' => [[trim($r->nombres.' '.$r->apellido_paterno.' '.($r->apellido_materno ?? '')),$r->matricula],[$grupo,$r->ciclo],[$r->fecha_inscripcion],[$r->estatus]],
                     'asignaciones-docentes' => [[$grupo,$r->ciclo],[$docente ?: 'Sin asignar'],[$r->tipo_asignacion ?? '—']],
                     'asignaciones-materias' => [[$grupo,$r->ciclo],[$r->materia],[$docente ?: 'Sin asignar']],
                     default => array_map(fn($clave) => [$r->{$clave} ?? '—'], array_keys($columnas)),
@@ -71,25 +95,27 @@
             @endphp
             <tr>
                 @foreach($celdas as $celda)
-                    <td>@if($modo==='usuarios' && $loop->index===2)<span class="sa-status {{ $r->activo ? 'sa-status-active' : 'sa-status-inactive' }}">{{ $celda[0] }}</span>@else<span class="sa-cell-main">{{ $celda[0] }}</span>@endif
+                    <td>@if($modo==='usuarios' && $loop->index===2)<span class="sa-status {{ $r->activo ? 'sa-status-active' : 'sa-status-inactive' }}">{{ $celda[0] }}</span>@elseif($modo==='inscripciones' && $loop->index===3)<span class="sa-status {{ $r->estatus==='Activa' ? 'sa-status-active' : ($r->estatus==='Baja' ? 'sa-status-inactive' : 'sa-status-neutral') }}">{{ $celda[0] }}</span>
+                    @elseif($modo==='vinculos' && $loop->index===3)<span class="sa-status {{ $r->es_principal ? 'sa-status-active' : 'sa-status-neutral' }}">{{ $r->es_principal ? 'Principal' : 'No' }}</span>
+                    @else<span class="sa-cell-main">{{ $celda[0] }}</span>@endif
                     @if(!empty($celda[1]))<span class="sa-cell-sub">{{ $celda[1] }}</span>@endif</td>
                 @endforeach
                 @if($modo==='usuarios')
-                    <td><div class="sa-actions sa-user-actions">@if($r->id!=auth()->id() && $r->rol!=='administrador')<a class="btn s" href="{{ route('escolar.usuarios.edit',$r->id) }}">Editar</a><form method="POST" action="{{ route('escolar.usuarios.estado',$r->id) }}" onsubmit="return confirm('¿Cambiar el estado de esta cuenta?')">@csrf @method('PATCH')<input type="hidden" name="activo" value="{{ $r->activo ? 0 : 1 }}"><button class="btn s">{{ $r->activo ? 'Desactivar' : 'Activar' }}</button></form>@else <span class="sa-prose">Cuenta protegida</span> @endif</div></td>
+                    <td><div class="sa-actions sa-user-actions">@if($r->id!=auth()->id() && $r->rol!=='administrador')<a class="btn s" href="{{ route('escolar.usuarios.edit',$r->id) }}">Editar</a><form method="POST" action="{{ route('escolar.usuarios.estado',$r->id) }}" data-confirm="{{ $r->activo ? 'La cuenta perderá el acceso al sistema.' : 'La cuenta recuperará el acceso al sistema.' }}" data-confirm-title="{{ $r->activo ? 'Desactivar cuenta' : 'Activar cuenta' }}" data-confirm-detail="{{ $r->name }} · {{ $r->email }}">@csrf @method('PATCH')<input type="hidden" name="activo" value="{{ $r->activo ? 0 : 1 }}"><button class="btn s">{{ $r->activo ? 'Desactivar' : 'Activar' }}</button></form>@else <span class="sa-prose">Cuenta protegida</span> @endif</div></td>
                 @elseif($modo==='tutores')
                     <td><div class="sa-actions"><a class="btn s" href="{{ route('escolar.tutores.edit',$r->id) }}">Editar</a></div>
                     @if(!$r->cuenta && $o['cuentasTutor'])<form method="POST" action="{{ route('escolar.tutores.cuenta',$r->id) }}" class="ce-field">@csrf @method('PATCH')<select name="user_id" required aria-label="Cuenta de tutor"><option value="">Cuenta de acceso</option>@foreach($o['cuentasTutor'] as $id=>$email)<option value="{{ $id }}">{{ $email }}</option>@endforeach</select><button class="btn s">Vincular cuenta</button></form>
                     @endif</td>
                 @elseif($modo==='vinculos')
-                    <td><form method="POST" action="{{ route('escolar.vinculos.destroy',$r->id) }}" onsubmit="return confirm('¿Retirar el acceso de este tutor al alumno?')">@csrf @method('DELETE')<button class="btn s">Desvincular</button></form></td>
+                    <td><form method="POST" action="{{ route('escolar.vinculos.destroy',$r->id) }}" data-confirm="Se retirará el acceso de este tutor al expediente del alumno." data-confirm-title="Desvincular tutor" data-confirm-detail="{{ $r->alumno }} {{ $r->alumno_paterno }} · {{ $r->matricula }} / {{ $r->tutor }} {{ $r->apellido_paterno }}">@csrf @method('DELETE')<button class="btn s">Desvincular</button></form></td>
                 @elseif($modo==='inscripciones')
-                    <td>@if($r->estatus==='Activa')<form method="POST" action="{{ route('escolar.inscripciones.baja',$r->id) }}" class="ce-field" onsubmit="return confirm('¿Cerrar esta inscripción? Se conservará su historial.')">@csrf @method('PATCH')<select name="estatus" required aria-label="Estado de inscripción"><option value="Baja">Baja</option><option value="Finalizada">Finalizada</option></select><button class="btn s">Cerrar inscripción</button></form>@else — @endif</td>
+                    <td>@if($r->estatus==='Activa')<form method="POST" action="{{ route('escolar.inscripciones.baja',$r->id) }}" class="ce-field" data-confirm="Se conservará el historial académico y financiero de esta inscripción." data-confirm-title="Cerrar inscripción" data-confirm-detail="{{ trim($r->nombres.' '.$r->apellido_paterno.' '.($r->apellido_materno ?? '')) }} · {{ $r->matricula }} · {{ $grupo }} · {{ $r->ciclo }}" data-confirm-state="true">@csrf @method('PATCH')<input type="hidden" name="estatus" value=""><button class="btn s">Cerrar inscripción</button></form>@else — @endif</td>
                 @endif
             </tr>
-        @empty<tr><td colspan="{{ count($encabezados)+($conAcciones ? 1 : 0) }}">No hay registros.</td></tr>@endforelse
+        @empty<tr><td colspan="{{ count($encabezados)+($conAcciones ? 1 : 0) }}">No se encontraron registros. Ajusta los filtros o selecciona Limpiar.</td></tr>@endforelse
         </tbody>
     </table>
-    <div class="ce-panel">@if(!$registros->onFirstPage())<a class="btn s" href="{{ $registros->previousPageUrl() }}">Anterior</a>@endif Página {{ $registros->currentPage() }} de {{ $registros->lastPage() }} @if($registros->hasMorePages())<a class="btn s" href="{{ $registros->nextPageUrl() }}">Siguiente</a>@endif</div>
+    <div class="sa-pagination">@if(!$registros->onFirstPage())<a class="btn s" href="{{ $registros->previousPageUrl() }}">Anterior</a>@endif Página {{ $registros->currentPage() }} de {{ $registros->lastPage() }} @if($registros->hasMorePages())<a class="btn s" href="{{ $registros->nextPageUrl() }}">Siguiente</a>@endif</div>
 </section>
 <style>
 .ce-panel{padding:22px;margin:18px 0}.ce-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}.ce-field{display:flex;flex-direction:column;gap:7px}.ce-field label{font-weight:600}.ce-field input,.ce-field select{width:100%;padding:10px 12px;border:1px solid #b8c5ce;border-radius:7px;background:white;color:#173343}.ce-table{overflow-x:auto}.ce-ok,.ce-error{padding:14px;border-radius:8px;margin:12px 0}.ce-ok{background:#dcfce7;color:#166534}.ce-error{background:#fee2e2;color:#991b1b}@media(max-width:760px){.ce-grid{grid-template-columns:1fr}}
@@ -100,5 +126,7 @@
 .sa-form-toggle summary:focus-visible,.ce-panel :is(a,button,input,select):focus-visible,.cat-panel :is(a,button,input,select):focus-visible,.ce-table :is(a,button,input,select):focus-visible,.cat-table :is(a,button,input,select):focus-visible{outline:3px solid #1687a7;outline-offset:3px}
 .ce-panel,.cat-panel,.ce-table,.cat-table{font-size:16px;line-height:1.5}.ce-field label,.cat-field label,.cat-search label{font-size:16px}.ce-field input,.ce-field select,.cat-field input,.cat-field select,.cat-search input{font-size:16px;min-height:44px;box-sizing:border-box}.ce-panel .btn,.cat-panel .btn,.ce-table .btn,.cat-table .btn{min-height:44px;font-size:15px;box-sizing:border-box}
 .ce-table table th,.cat-table table th{font-size:15px;color:#334b59;padding:12px 10px}.ce-table table td,.cat-table table td{font-size:15px;padding:13px 10px;line-height:1.5;overflow-wrap:anywhere}.ce-table table caption,.cat-table table caption{font-size:16px;font-weight:600;padding:12px}.sa-cell-main{display:block;font-weight:550;color:#173343}.sa-cell-sub{display:block;font-size:14px;color:#49606d;margin-top:2px}
+
+.ce-filtros h2{margin:0 0 12px}.ce-filtros-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px}.ce-filter-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:16px}.ce-table table caption{text-align:left;caption-side:top;padding:0 0 14px;font-size:18px}.ce-table table caption span{float:right;color:var(--muted);font-size:14px;font-weight:500}.ce-table table{min-width:660px}.ce-table table td{vertical-align:middle}.ce-table .ce-field{margin:0}.ce-table form[data-confirm]{display:inline-flex;margin:0}.ce-table .btn{min-height:44px;width:auto;white-space:nowrap}.ce-table .sa-cell-main{color:var(--text)}.ce-table .sa-cell-sub{color:var(--muted)}.ce-table .sa-pagination{padding-top:12px}.ce-table .sa-status{white-space:nowrap}
 </style>
 @endsection

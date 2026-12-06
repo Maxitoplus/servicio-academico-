@@ -370,6 +370,35 @@ class IntegracionEscolarTest extends TestCase
         $this->postJson('/reset-password',$d)->assertUnprocessable();
     }
 
+    public function test_filtros_inscripciones_tutores_y_vinculos(): void
+    {
+        $this->actingAs($this->admin);
+        $ciclo=DB::table('grupos')->where('id',$this->g)->value('ciclo_escolar_id');
+        $this->get('/inscripciones?'.http_build_query(['buscar'=>'Persona Alfa Prueba','ciclo_id'=>$ciclo,'grupo_id'=>$this->g,'estatus'=>'Activa']))->assertOk()
+            ->assertViewHas('registros',fn($r)=>$r->total()===1 && (int)$r->items()[0]->id===$this->i)
+            ->assertSee('sa-confirmacion',false)->assertSee('data-confirm-state="true"',false)->assertDontSee('return confirm(',false);
+        $this->get('/inscripciones?estatus=Baja')->assertOk()->assertViewHas('registros',fn($r)=>$r->total()===0);
+        $this->getJson('/inscripciones?grupo_id=999999')->assertUnprocessable()->assertJsonValidationErrors('grupo_id');
+        $this->crear('tutores',['nombres'=>'Tutor sin cuenta','apellido_paterno'=>'Prueba']);
+        $this->get('/tutores?buscar=Tutor+Prueba&cuenta=con&hijos=con')->assertOk()->assertViewHas('registros',fn($r)=>$r->total()===1 && (int)$r->items()[0]->total_alumnos===1);
+        $this->get('/tutores?cuenta=sin&hijos=sin')->assertOk()->assertViewHas('registros',fn($r)=>$r->total()===1);
+        $this->get('/vinculos?buscar=TEST-A&tutor=Tutor+Prueba&parentesco=Tutor+legal&principal=1')->assertOk()->assertViewHas('registros',fn($r)=>$r->total()===1);
+        $this->get('/vinculos?principal=0')->assertOk()->assertViewHas('registros',fn($r)=>$r->total()===0);
+        $this->actingAs($this->tutor)->get('/tutores?cuenta=con')->assertForbidden();
+    }
+
+    public function test_filtros_asignaciones_y_confirmaciones(): void
+    {
+        $d=DB::table('docentes')->where('user_id',$this->docente->id)->value('id');
+        $this->crear('grupo_docente',['grupo_id'=>$this->g,'docente_id'=>$d,'tipo_asignacion'=>'Titular']);
+        $this->actingAs($this->admin)->get('/asignaciones-docentes?buscar=Docente&grupo_id='.$this->g.'&tipo_asignacion=Titular')->assertOk()
+            ->assertViewHas('registros',fn($r)=>$r->total()===1);
+        $this->get('/asignaciones-materias?grupo_id='.$this->g.'&buscar=TEST-M1')->assertOk()
+            ->assertViewHas('registros',fn($r)=>$r->total()===1);
+        $this->get('/usuarios')->assertOk()->assertSee('data-confirm',false)->assertDontSee('return confirm(',false);
+        $this->get('/horarios')->assertOk()->assertSee('sa-confirmacion',false);
+    }
+
     public function test_pantallas_principales_renderizan(): void
     {
         $this->actingAs($this->admin);

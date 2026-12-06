@@ -99,7 +99,7 @@
                     @forelse($horarios as $h)
                         <tr><td><strong>{{ $dias[$h->dia] }}</strong><small class="sa-line">{{ substr($h->inicio,0,5) }} – {{ substr($h->fin,0,5) }}</small></td><td>{{ $h->materia }}</td><td>{{ trim(($h->docente??'').' '.($h->apellidos??'')) ?: 'Sin docente' }}</td><td>{{ $h->aula ?? 'Sin aula' }}</td><td>
                             @if($grupo->activo)
-                                <form method="POST" action="{{ route('seguimiento.horarios.destroy',$h->id) }}" onsubmit="return confirm('¿Retirar este horario?')">
+                                <form method="POST" action="{{ route('seguimiento.horarios.destroy',$h->id) }}" data-confirm="¿Retirar este horario?">
                                     @csrf
                                     @method('DELETE')
                                     <button class="btn s">Retirar</button>
