@@ -236,6 +236,27 @@ class IntegracionEscolarTest extends TestCase
         $this->assertDatabaseHas('users',['id'=>$this->cajero->id,'rol'=>'cajero','name'=>'Nuevo nombre']);
     }
 
+    public function test_busquedas_avanzadas_combinan_filtros_academicos(): void
+    {
+        $this->actingAs($this->admin);
+        $this->crear('calificaciones',['inscripcion_id'=>$this->i,'grupo_materia_id'=>$this->gm,'periodo'=>'Bimestre 1','calificacion'=>'9.00']);
+        $this->crear('calificaciones',['inscripcion_id'=>$this->j,'grupo_materia_id'=>$this->gmOtro,'periodo'=>'Bimestre 1','calificacion'=>'5.00']);
+        $gm=DB::table('grupo_materias')->where('id',$this->gm)->first();
+        $this->get('/calificaciones?'.http_build_query(['grupo_id'=>$this->g,'materia_id'=>$gm->materia_id,'docente_id'=>$gm->docente_id,'minima'=>8,'maxima'=>10]))->assertOk()->assertViewHas('calificaciones',fn($p)=>$p->total()===1 && (int)$p->first()->inscripcion_id===$this->i);
+        $this->getJson('/calificaciones?minima=9&maxima=2')->assertUnprocessable()->assertJsonValidationErrors('maxima');
+        $this->crear('grupo_docente',['grupo_id'=>$this->g,'docente_id'=>$gm->docente_id,'tipo_asignacion'=>'Titular']);
+        $this->get('/alumnos?'.http_build_query(['titular_id'=>$gm->docente_id,'grado'=>3]))->assertOk()->assertViewHas('alumnos',fn($p)=>$p->total()===1 && (int)$p->first()->id===$this->a);
+    }
+
+    public function test_busquedas_financieras_por_grupo_y_periodo(): void
+    {
+        $this->actingAs($this->cajero);
+        $this->get('/finanzas?grado=3&grupo=A&mes=2026-12&buscar=Persona+Alfa')->assertOk()->assertViewHas('cargos',fn($p)=>$p->total()===1 && (int)$p->first()->id===$this->cargo);
+        $this->postJson('/finanzas/cargos/'.$this->cargo.'/pagar',$this->datosPago('100.00','Q'))->assertRedirect();
+        $this->get('/finanzas/movimientos?grupo=A&mes=2026-12&metodo=Efectivo&desde=2026-12-05&hasta=2026-12-05')->assertOk()->assertViewHas('pagos',fn($p)=>$p->total()===1 && (int)$p->first()->cargo_id===$this->cargo);
+        $this->get('/finanzas/movimientos?grupo=B&mes=2026-12')->assertOk()->assertViewHas('pagos',fn($p)=>$p->total()===0);
+    }
+
     public function test_pantallas_principales_renderizan(): void
     {
         $this->actingAs($this->admin);

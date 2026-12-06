@@ -6,8 +6,15 @@
 @if($errors->any())<div class="sa-notice sa-bad" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
 <section class="card"><form method="GET" action="{{ route('alumnos') }}">
     <div class="sa-field"><label for="buscar">Buscar alumno</label><input id="buscar" type="search" name="buscar" value="{{ request('buscar') }}" maxlength="220" placeholder="Nombre, apellido o matrícula"></div>
-    <details class="sa-details" @if(request()->anyFilled(['matricula','nombre','grado','grupo','ciclo_escolar_id','estatus','estado_financiero'])) open @endif><summary>Filtros avanzados</summary>
+    <details class="sa-details" @if(request()->anyFilled(['matricula','nombre','grado','grupo','ciclo_escolar_id','estatus','estado_financiero','titular_id','auxiliar_id'])) open @endif><summary>Filtros avanzados</summary>
 <div class="alumnos-filtros">
+    @foreach(['titular_id'=>'Maestro titular','auxiliar_id'=>'Maestro auxiliar'] as $campo=>$etiqueta)
+        <div class="alumno-campo"><label for="{{ $campo }}">{{ $etiqueta }}</label><select id="{{ $campo }}" name="{{ $campo }}"><option value="">Todos</option>
+            @foreach($docentes as $d)
+                <option value="{{ $d->id }}" @selected((string)request($campo)===(string)$d->id)>{{ $d->nombres }} {{ $d->apellidos }}</option>
+            @endforeach
+        </select></div>
+    @endforeach
 
             <div class="alumno-campo">
 

@@ -17,14 +17,25 @@ class CalificacionController extends Controller
         $filtros = $request->validate([
             'buscar' => 'nullable|string|max:120',
             'periodo' => 'nullable|string|max:30',
+            'grupo_id' => 'nullable|integer|exists:grupos,id',
+            'ciclo_id' => 'nullable|integer|exists:ciclos_escolares,id',
+            'materia_id' => 'nullable|integer|exists:materias,id',
+            'docente_id' => 'nullable|integer|exists:docentes,id',
+            'minima' => 'nullable|numeric|between:0,10',
+            'maxima' => 'nullable|numeric|between:0,10',
         ]);
 
+        if (isset($filtros['minima'], $filtros['maxima']) && $filtros['minima'] > $filtros['maxima']) {
+            throw ValidationException::withMessages(['maxima'=>'La calificación máxima debe ser mayor o igual a la mínima.']);
+        }
         $query = Calificacion::query()
             ->join('inscripciones as i', 'i.id', '=', 'calificaciones.inscripcion_id')
             ->join('alumnos as a', 'a.id', '=', 'i.alumno_id')
             ->join('grupo_materias as gm', 'gm.id', '=', 'calificaciones.grupo_materia_id')
             ->join('materias as m', 'm.id', '=', 'gm.materia_id')
+            ->leftJoin('docentes as d','d.id','=','gm.docente_id')
             ->join('grupos as g', 'g.id', '=', 'i.grupo_id')
+            ->whereColumn('gm.grupo_id','i.grupo_id')
             ->join('ciclos_escolares as c', 'c.id', '=', 'g.ciclo_escolar_id')
             ->select(
                 'calificaciones.*',
@@ -33,6 +44,7 @@ class CalificacionController extends Controller
                 'a.apellido_paterno',
                 'a.apellido_materno',
                 'm.nombre as materia',
+                'd.nombres as docente_nombres', 'd.apellidos as docente_apellidos',
                 'g.grado',
                 'g.nombre_grupo',
                 'c.nombre as ciclo'
@@ -57,6 +69,17 @@ class CalificacionController extends Controller
             );
         }
 
+        foreach (['grupo_id'=>'g.id','ciclo_id'=>'c.id','materia_id'=>'m.id','docente_id'=>'gm.docente_id'] as $campo=>$columna) {
+            if (isset($filtros[$campo])) $query->where($columna,$filtros[$campo]);
+        }
+        if (isset($filtros['minima'])) $query->where('calificaciones.calificacion','>=',$filtros['minima']);
+        if (isset($filtros['maxima'])) $query->where('calificaciones.calificacion','<=',$filtros['maxima']);
+        $opciones = [
+            'grupo_id'=>DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->select('g.id','g.grado','g.nombre_grupo','c.nombre as ciclo')->orderByDesc('c.fecha_inicio')->orderBy('g.grado')->orderBy('g.nombre_grupo')->get()->mapWithKeys(fn($g)=>[$g->id=>"$g->grado$g->nombre_grupo - $g->ciclo"]),
+            'ciclo_id'=>DB::table('ciclos_escolares')->orderByDesc('fecha_inicio')->pluck('nombre','id'),
+            'materia_id'=>DB::table('materias')->orderBy('nombre')->pluck('nombre','id'),
+            'docente_id'=>DB::table('docentes')->orderBy('nombres')->get()->mapWithKeys(fn($d)=>[$d->id=>"$d->nombres $d->apellidos"]),
+        ];
         $calificaciones = $query
             ->orderByDesc('calificaciones.id')
             ->paginate(10)
@@ -106,7 +129,8 @@ class CalificacionController extends Controller
             'calificaciones',
             'inscripciones',
             'materias',
-            'periodos'
+            'periodos',
+            'opciones'
         ));
     }
 

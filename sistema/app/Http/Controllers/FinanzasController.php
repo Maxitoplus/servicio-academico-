@@ -48,6 +48,7 @@ class FinanzasController extends Controller
         $d=$request->validate([
             'buscar'=>'nullable|string|max:120','estado'=>'nullable|in:Pendiente,Parcial,Pagado,Vencido',
             'concepto'=>'nullable|integer|exists:conceptos_pago,id','ciclo'=>'nullable|integer|exists:ciclos_escolares,id',
+            'grado'=>'nullable|integer|between:1,6','grupo'=>'nullable|string|max:10','mes'=>'nullable|date_format:Y-m',
             'desde'=>'nullable|date_format:Y-m-d','hasta'=>'nullable|date_format:Y-m-d',
         ]);
         if (!empty($d['desde']) && !empty($d['hasta']) && $d['desde']>$d['hasta']) $this->error('hasta','La fecha final debe ser posterior o igual a la inicial.');
@@ -56,9 +57,10 @@ class FinanzasController extends Controller
             $b=$d['buscar'];
             $q->where(function($w) use($b) {
                 $w->where('a.matricula','like',"%$b%")->orWhere('c.referencia','like',"%$b%")
-                  ->orWhereRaw("CONCAT_WS(' ',a.nombres,a.apellido_paterno,a.apellido_materno) LIKE ?",["%$b%"]);
+                  ->orWhere(function($n) use($b) { foreach (preg_split('/\s+/u',trim($b),-1,PREG_SPLIT_NO_EMPTY) as $parte) $n->where(function($p) use($parte) { $p->where('a.nombres','like',"%$parte%")->orWhere('a.apellido_paterno','like',"%$parte%")->orWhere('a.apellido_materno','like',"%$parte%"); }); });
             });
         }
+        foreach (['grado'=>'g.grado','grupo'=>'g.nombre_grupo','mes'=>'c.periodo'] as $campo=>$columna) if (isset($d[$campo])) $q->where($columna,$d[$campo]);
         if (!empty($d['concepto'])) $q->where('c.concepto_pago_id',$d['concepto']);
         if (!empty($d['ciclo'])) $q->where('g.ciclo_escolar_id',$d['ciclo']);
         if (!empty($d['desde'])) $q->whereDate('c.vence','>=',$d['desde']);
@@ -80,10 +82,11 @@ class FinanzasController extends Controller
         $cargos=$q->orderBy('c.vence')->orderByDesc('c.id')->paginate(15)->withQueryString();
         $conceptos=DB::table('conceptos_pago')->orderBy('nombre')->get();
         $ciclos=DB::table('ciclos_escolares')->orderByDesc('fecha_inicio')->get();
+        $grupos=DB::table('grupos')->distinct()->orderBy('nombre_grupo')->pluck('nombre_grupo');
         $inscripciones=DB::table('inscripciones as i')->join('alumnos as a','a.id','=','i.alumno_id')->join('grupos as g','g.id','=','i.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')
             ->where('i.estatus','Activa')->where('a.estatus','Activo')->where('c.activo',true)
             ->select('i.id','a.matricula','a.nombres','a.apellido_paterno','g.grado','g.nombre_grupo','c.nombre as ciclo')->orderBy('a.matricula')->get();
-        return response()->view('finanzas.index',compact('cargos','resumen','conceptos','ciclos','inscripciones'))->header('Cache-Control','private, no-store');
+        return response()->view('finanzas.index',compact('cargos','resumen','conceptos','ciclos','inscripciones','grupos'))->header('Cache-Control','private, no-store');
     }
 
     public function conceptos()
@@ -189,16 +192,20 @@ class FinanzasController extends Controller
 
     public function movimientos(Request $request)
     {
-        $d=$request->validate(['buscar'=>'nullable|string|max:120','estatus'=>'nullable|in:Pagado,Cancelado','metodo'=>'nullable|in:Efectivo,Transferencia,Tarjeta','desde'=>'nullable|date_format:Y-m-d','hasta'=>'nullable|date_format:Y-m-d']);
+        $d=$request->validate(['buscar'=>'nullable|string|max:120','estatus'=>'nullable|in:Pagado,Cancelado','metodo'=>'nullable|in:Efectivo,Transferencia,Tarjeta','grado'=>'nullable|integer|between:1,6','grupo'=>'nullable|string|max:10','ciclo'=>'nullable|integer|exists:ciclos_escolares,id','mes'=>'nullable|date_format:Y-m','concepto'=>'nullable|string|max:50','desde'=>'nullable|date_format:Y-m-d','hasta'=>'nullable|date_format:Y-m-d']);
         if (!empty($d['desde']) && !empty($d['hasta']) && $d['desde']>$d['hasta']) $this->error('hasta','Rango de fechas inválido.');
-        $q=DB::table('pagos as p')->join('inscripciones as i','i.id','=','p.inscripcion_id')->join('alumnos as a','a.id','=','i.alumno_id')->select('p.*','a.matricula','a.nombres','a.apellido_paterno');
-        if (!empty($d['buscar'])) { $b=$d['buscar']; $q->where(function($w) use($b) {$w->where('a.matricula','like',"%$b%")->orWhere('p.folio','like',"%$b%")->orWhere('p.concepto','like',"%$b%")->orWhereRaw("CONCAT_WS(' ',a.nombres,a.apellido_paterno,a.apellido_materno) LIKE ?",["%$b%"]);}); }
+        $q=DB::table('pagos as p')->join('inscripciones as i','i.id','=','p.inscripcion_id')->join('alumnos as a','a.id','=','i.alumno_id')->join('grupos as g','g.id','=','i.grupo_id')->select('p.*','a.matricula','a.nombres','a.apellido_paterno');
+        if (!empty($d['buscar'])) { $b=$d['buscar']; $q->where(function($w) use($b) {$w->where('a.matricula','like',"%$b%")->orWhere('p.folio','like',"%$b%")->orWhere('p.concepto','like',"%$b%")->orWhere(function($n) use($b) { foreach (preg_split('/\s+/u',trim($b),-1,PREG_SPLIT_NO_EMPTY) as $parte) $n->where(function($p) use($parte) { $p->where('a.nombres','like',"%$parte%")->orWhere('a.apellido_paterno','like',"%$parte%")->orWhere('a.apellido_materno','like',"%$parte%"); }); });}); }
+        foreach (['grado'=>'g.grado','grupo'=>'g.nombre_grupo','ciclo'=>'g.ciclo_escolar_id','mes'=>'p.periodo','concepto'=>'p.concepto'] as $campo=>$columna) if (isset($d[$campo])) $q->where($columna,$d[$campo]);
         if (!empty($d['estatus'])) $q->where('p.estatus',$d['estatus']);
         if (!empty($d['metodo'])) $q->where('p.metodo_pago',$d['metodo']);
-        if (!empty($d['desde'])) $q->whereDate('p.fecha_pago','>=',$d['desde']);
-        if (!empty($d['hasta'])) $q->whereDate('p.fecha_pago','<=',$d['hasta']);
+        if (!empty($d['desde'])) $q->where('p.fecha_pago','>=',\Illuminate\Support\Carbon::parse($d['desde'],'America/Monterrey')->startOfDay()->setTimezone(config('app.timezone'))->toDateTimeString());
+        if (!empty($d['hasta'])) $q->where('p.fecha_pago','<',\Illuminate\Support\Carbon::parse($d['hasta'],'America/Monterrey')->addDay()->startOfDay()->setTimezone(config('app.timezone'))->toDateTimeString());
         $pagos=$q->orderByDesc('p.id')->paginate(15)->withQueryString();
-        return response()->view('finanzas.movimientos',compact('pagos'))->header('Cache-Control','private, no-store');
+        $grupos=DB::table('grupos')->distinct()->orderBy('nombre_grupo')->pluck('nombre_grupo');
+        $ciclos=DB::table('ciclos_escolares')->orderByDesc('fecha_inicio')->get();
+        $conceptos=DB::table('pagos')->distinct()->orderBy('concepto')->pluck('concepto');
+        return response()->view('finanzas.movimientos',compact('pagos','grupos','ciclos','conceptos'))->header('Cache-Control','private, no-store');
     }
 
     public function fichaCargo(int $id)

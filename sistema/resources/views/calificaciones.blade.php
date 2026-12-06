@@ -148,6 +148,21 @@
 
         </div>
 
+        <details class="sa-details" @if(request()->anyFilled(['grupo_id','ciclo_id','materia_id','docente_id','minima','maxima'])) open @endif>
+            <summary>Filtros académicos avanzados</summary>
+            <div class="calif-grid">
+                @foreach(['grupo_id'=>'Grupo','ciclo_id'=>'Ciclo escolar','materia_id'=>'Materia','docente_id'=>'Docente'] as $campo=>$etiqueta)
+                    <div class="calif-campo"><label for="filtro-{{ $campo }}">{{ $etiqueta }}</label><select id="filtro-{{ $campo }}" name="{{ $campo }}"><option value="">Todos</option>
+                        @foreach($opciones[$campo] as $id=>$nombre)
+                            <option value="{{ $id }}" @selected((string)request($campo)===(string)$id)>{{ $nombre }}</option>
+                        @endforeach
+                    </select></div>
+                @endforeach
+                @foreach(['minima'=>'Calificación mínima','maxima'=>'Calificación máxima'] as $campo=>$etiqueta)
+                    <div class="calif-campo"><label for="filtro-{{ $campo }}">{{ $etiqueta }}</label><input id="filtro-{{ $campo }}" name="{{ $campo }}" type="number" min="0" max="10" step="0.01" value="{{ request($campo) }}"></div>
+                @endforeach
+            </div>
+        </details>
         <button type="submit" class="btn p">Buscar</button>
 
         <a href="{{ route('calificaciones') }}" class="btn s">
@@ -171,6 +186,7 @@
                 <th>Grupo</th>
                 <th>Ciclo</th>
                 <th>Materia</th>
+                <th>Docente</th>
                 <th>Periodo</th>
                 <th>Calificacion</th>
                 <th>Observaciones</th>
@@ -193,6 +209,7 @@
                     <td>{{ $c->grado }} {{ $c->nombre_grupo }}</td>
                     <td>{{ $c->ciclo }}</td>
                     <td>{{ $c->materia }}</td>
+                    <td>{{ trim(($c->docente_nombres ?? '').' '.($c->docente_apellidos ?? '')) ?: 'Sin asignar' }}</td>
                     <td>{{ $c->periodo }}</td>
                     <td><strong>{{ $c->calificacion }}</strong></td>
                     <td>{{ $c->observaciones ?? '-' }}</td>
@@ -201,7 +218,7 @@
             @empty
 
                 <tr>
-                    <td colspan="8" style="text-align:center;">
+                    <td colspan="9" style="text-align:center;">
                         No existen calificaciones para mostrar.
                     </td>
                 </tr>

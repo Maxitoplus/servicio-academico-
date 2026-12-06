@@ -26,6 +26,8 @@ class AlumnoController extends Controller
             'estado_financiero' => 'nullable|in:con_pagos,sin_pagos_exitosos,sin_movimientos,con_adeudo,al_corriente,sin_cargos',
             'grupo' => 'nullable|string|max:10',
             'ciclo_escolar_id' => 'nullable|integer|exists:ciclos_escolares,id',
+            'titular_id' => 'nullable|integer|exists:docentes,id',
+            'auxiliar_id' => 'nullable|integer|exists:docentes,id',
         ]);
 
         $query = Alumno::query();
@@ -83,10 +85,15 @@ class AlumnoController extends Controller
         if (
             !empty($filtros['grado']) ||
             !empty($filtros['grupo']) ||
-            !empty($filtros['ciclo_escolar_id'])
+            !empty($filtros['ciclo_escolar_id']) || !empty($filtros['titular_id']) || !empty($filtros['auxiliar_id'])
         ) {
             $query->whereHas('inscripciones.grupo', function ($grupo) use ($filtros) {
 
+                foreach (['titular_id'=>'Titular','auxiliar_id'=>'Auxiliar'] as $campo=>$tipo) {
+                    if (!empty($filtros[$campo])) $grupo->whereExists(function($q) use($filtros,$campo,$tipo) {
+                        $q->selectRaw('1')->from('grupo_docente as gd')->whereColumn('gd.grupo_id','grupos.id')->where('gd.docente_id',$filtros[$campo])->where('gd.tipo_asignacion',$tipo);
+                    });
+                }
                 if (!empty($filtros['grado'])) {
                     $grupo->where('grado', $filtros['grado']);
                 }
@@ -176,13 +183,15 @@ class AlumnoController extends Controller
             'Baja'
         )->count();
 
+        $docentes = DB::table('docentes')->orderBy('nombres')->get();
         return view('alumnos', compact(
             'alumnos',
             'totalAlumnos',
             'grupos',
             'ciclos',
             'alumnosActivos',
-            'alumnosBaja'
+            'alumnosBaja',
+            'docentes'
         ));
     }
 
