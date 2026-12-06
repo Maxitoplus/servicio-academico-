@@ -257,6 +257,40 @@ class IntegracionEscolarTest extends TestCase
         $this->get('/finanzas/movimientos?grupo=B&mes=2026-12')->assertOk()->assertViewHas('pagos',fn($p)=>$p->total()===0);
     }
 
+    public function test_informes_individuales_restringen_roles_y_propiedad(): void
+    {
+        $this->actingAs($this->tutor)->get('/informes/'.$this->i.'/academico')->assertOk();
+        $this->get('/informes/'.$this->j.'/academico')->assertNotFound();
+        $this->get('/informes/'.$this->j.'/cuenta?pdf=1')->assertNotFound();
+        $this->get('/informes')->assertOk()->assertViewHas('registros',fn($p)=>$p->total()===1);
+        $this->actingAs($this->alumno)->get('/informes/'.$this->j.'/materias')->assertNotFound();
+        $this->actingAs($this->cajero)->get('/informes/'.$this->i.'/academico')->assertForbidden();
+        $this->get('/informes/'.$this->i.'/cuenta')->assertOk();
+        $this->actingAs($this->cuenta('secretaria'))->get('/informes/'.$this->i.'/cuenta')->assertForbidden();
+        $this->get('/informes/'.$this->i.'/materias')->assertOk();
+        $this->actingAs($this->docente)->get('/informes')->assertForbidden();
+    }
+
+    public function test_informes_calificaciones_y_pdf(): void
+    {
+        $this->crear('calificaciones',['inscripcion_id'=>$this->i,'grupo_materia_id'=>$this->gm,'periodo'=>'Bimestre 1','calificacion'=>'9.00']);
+        $this->crear('calificaciones',['inscripcion_id'=>$this->j,'grupo_materia_id'=>$this->gmOtro,'periodo'=>'Bimestre 1','calificacion'=>'5.00']);
+        $this->actingAs($this->admin)->get('/informes/'.$this->i.'/academico')->assertOk()->assertViewHas('notas',fn($n)=>$n->count()===1 && (float)$n->first()->calificacion===9.0);
+        $r=$this->get('/informes/'.$this->i.'/academico?pdf=1');
+        $r->assertOk()->assertHeader('Content-Type','application/pdf');
+        $this->assertStringStartsWith('%PDF-', $r->getContent());
+    }
+
+    public function test_informes_adeudo_excluyen_pagos_cancelados(): void
+    {
+        $this->actingAs($this->cajero)->postJson('/finanzas/cargos/'.$this->cargo.'/pagar',$this->datosPago('2000.00','Z'))->assertRedirect();
+        $this->get('/informes?tipo=cuenta&pendientes=1')->assertOk()->assertViewHas('registros',fn($p)=>$p->total()===1 && (int)$p->first()->id===$this->j);
+        $pago=DB::table('pagos')->where('cargo_id',$this->cargo)->first();
+        $this->actingAs($this->admin)->patchJson('/finanzas/pagos/'.$pago->id.'/cancelar',['motivo_cancelacion'=>'Corrección de prueba'])->assertRedirect();
+        $this->get('/informes/'.$this->i.'/cuenta')->assertOk()->assertViewHas('cargos',fn($c)=>(float)$c->first()->saldo===2000.0);
+        $this->get('/informes?tipo=cuenta&pendientes=1')->assertOk()->assertViewHas('registros',fn($p)=>$p->total()===2);
+    }
+
     public function test_pantallas_principales_renderizan(): void
     {
         $this->actingAs($this->admin);

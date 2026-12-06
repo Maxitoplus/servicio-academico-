@@ -3,7 +3,7 @@
 @section('content')
 <div class="head"><div><h1>Finanzas escolares</h1><p class="sub">Consulta y cobra los cargos de cada alumno.</p></div></div>
 @include('finanzas.mensajes')
-<div class="fin-actions"><a class="btn s" href="{{ route('finanzas.movimientos') }}">Historial de pagos</a>@if(auth()->user()->tieneRol('administrador'))<a class="btn s" href="{{ route('finanzas.conceptos') }}">Conceptos de cobro</a>@endif</div>
+<div class="fin-actions"><a class="btn s" href="{{ route('informes.index',['tipo'=>'cuenta','pendientes'=>1]) }}">Alumnos con adeudo</a><a class="btn s" href="{{ route('finanzas.movimientos') }}">Historial de pagos</a>@if(auth()->user()->tieneRol('administrador'))<a class="btn s" href="{{ route('finanzas.conceptos') }}">Conceptos de cobro</a>@endif</div>
 <div class="fin-grid" aria-label="Resumen de resultados">
     @foreach(['cargos'=>'Importe asignado','abonado'=>'Total abonado','saldo'=>'Saldo pendiente'] as $k=>$label)
         <div class="fin-stat">{{ $label }}<strong>${{ number_format($resumen->{$k},2) }}</strong><small>Resultados del filtro</small></div>

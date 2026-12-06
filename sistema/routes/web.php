@@ -39,6 +39,9 @@ Route::middleware([
     Route::get('/bitacora', [\App\Http\Controllers\AdministracionController::class,'bitacora'])->middleware(RoleMiddleware::class.':administrador')->name('admin.bitacora');
     Route::get('/respaldos', [\App\Http\Controllers\AdministracionController::class,'respaldos'])->middleware(RoleMiddleware::class.':administrador')->name('admin.respaldos');
 
+    Route::get('/informes', [\App\Http\Controllers\InformeIndividualController::class,'index'])->middleware(RoleMiddleware::class.':administrador,direccion,secretaria,cajero,tutor,alumno')->name('informes.index');
+    Route::get('/informes/{id}/{tipo}', [\App\Http\Controllers\InformeIndividualController::class,'ver'])->whereNumber('id')->whereIn('tipo',['academico','materias','cuenta'])->middleware(RoleMiddleware::class.':administrador,direccion,secretaria,cajero,tutor,alumno')->name('informes.ver');
+
     // Rutas CRUD Alumnos con subida de archivos (SCRUM-22)
     Route::get('/alumnos', [AlumnoController::class, 'index'])
         ->middleware(RoleMiddleware::class.':administrador,secretaria')

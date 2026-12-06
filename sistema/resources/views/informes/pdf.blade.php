@@ -1,0 +1,3 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe individual</title><style>
+body{font-family:DejaVu Sans,sans-serif;font-size:10px;color:#253044;line-height:1.4}h1{font-size:18px;color:#24324a;border-bottom:2px solid #405d91;padding-bottom:8px}h2{font-size:13px;margin-top:18px}table{border-collapse:collapse;width:100%;margin:8px 0 16px}th,td{border:1px solid #ccd2da;padding:6px;text-align:left;overflow-wrap:break-word}th{background:#d9e0e9}thead{display:table-header-group}tr{page-break-inside:avoid}p{margin:8px 0}
+</style></head><body>@include('informes.contenido')</body></html>
