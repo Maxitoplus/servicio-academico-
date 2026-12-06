@@ -340,6 +340,36 @@ class IntegracionEscolarTest extends TestCase
         $this->assertDatabaseHas('calificaciones',['id'=>$id,'calificacion'=>9.25]);
     }
 
+    public function test_recuperacion_envia_enlace_sin_revelar_cuentas(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $this->get('/forgot-password')->assertOk();
+        $this->post('/forgot-password',['email'=>$this->alumno->email])->assertRedirect()->assertSessionHas('status');
+        \Illuminate\Support\Facades\Notification::assertSentTo($this->alumno,\Illuminate\Auth\Notifications\ResetPassword::class);
+        $this->post('/forgot-password',['email'=>'no-existe@example.test'])->assertRedirect()->assertSessionHas('status','Si la cuenta está habilitada, recibirás instrucciones para recuperar tu acceso.');
+        $u=$this->cuenta('alumno',true,false);
+        $this->post('/forgot-password',['email'=>$u->email])->assertRedirect()->assertSessionHas('status');
+        \Illuminate\Support\Facades\Notification::assertNotSentTo($u,\Illuminate\Auth\Notifications\ResetPassword::class);
+    }
+
+    public function test_recuperacion_token_unico_conserva_segundo_factor(): void
+    {
+        $u=$this->alumno;
+        $secreto=$u->two_factor_secret;
+        $confirmado=$u->two_factor_confirmed_at;
+        $token=\Illuminate\Support\Facades\Password::broker()->createToken($u);
+        $d=['email'=>$u->email,'token'=>$token,'password'=>'NuevaClave2026!','password_confirmation'=>'NuevaClave2026!'];
+        $this->get('/reset-password/'.$token.'?email='.urlencode($u->email))->assertOk();
+        $this->postJson('/reset-password',array_replace($d,['token'=>'incorrecto']))->assertUnprocessable();
+        $this->post('/reset-password',$d)->assertRedirect(route('login'));
+        $u->refresh();
+        $this->assertTrue(Hash::check($d['password'],$u->password));
+        $this->assertSame($secreto,$u->two_factor_secret);
+        $this->assertEquals($confirmado,$u->two_factor_confirmed_at);
+        $this->assertDatabaseHas('bitacora_operaciones',['accion'=>'usuario.password_recuperado','registro_id'=>$u->id]);
+        $this->postJson('/reset-password',$d)->assertUnprocessable();
+    }
+
     public function test_pantallas_principales_renderizan(): void
     {
         $this->actingAs($this->admin);

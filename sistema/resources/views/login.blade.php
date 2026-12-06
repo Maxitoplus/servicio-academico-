@@ -32,6 +32,10 @@
 
     @csrf
 
+    @if(session('status'))
+        <p role="status">{{ session('status') }}</p>
+    @endif
+
     @if ($errors->any())
         <div style="
             color:#b3261e;
@@ -76,7 +80,7 @@
 
 
  
-            <a href="#" class="sub">¿Olvidaste tu contraseña?</a>
+            <a href="{{ route('password.request') }}" class="sub">¿Olvidaste tu contraseña?</a>
         </article>
     </div>
 </body>

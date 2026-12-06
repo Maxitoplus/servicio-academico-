@@ -8,6 +8,14 @@ use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Support\Facades\Route;
 
+// Recuperación de acceso mediante el broker de Laravel. El 2FA se conserva.
+Route::middleware('guest')->group(function () {
+    Route::get('/forgot-password',[\App\Http\Controllers\RecuperacionController::class,'solicitud'])->name('password.request');
+    Route::post('/forgot-password',[\App\Http\Controllers\RecuperacionController::class,'enviar'])->middleware('throttle:3,1')->name('password.email');
+    Route::get('/reset-password/{token}',[\App\Http\Controllers\RecuperacionController::class,'formulario'])->name('password.reset');
+    Route::post('/reset-password',[\App\Http\Controllers\RecuperacionController::class,'restablecer'])->middleware('throttle:5,1')->name('password.update');
+});
+
 // Configuración inicial del 2FA
 Route::middleware([
     'auth',
