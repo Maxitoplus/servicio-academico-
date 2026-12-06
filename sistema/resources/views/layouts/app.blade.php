@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 
@@ -51,7 +50,11 @@
                         <summary>Texto</summary>
                         <div class="sa-preferencias-panel">
                             <label for="sa-texto">Tamaño de texto</label>
-                            <select id="sa-texto"><option value="normal">Normal</option><option value="grande">Grande</option><option value="extra">Extra grande</option></select>
+                            <select id="sa-texto">
+                                <option value="normal">Normal</option>
+                                <option value="grande">Grande</option>
+                                <option value="extra">Extra grande</option>
+                            </select>
                         </div>
                     </details>
                     <span class="top-username">

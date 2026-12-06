@@ -74,7 +74,7 @@ class CatalogoController extends Controller
             : null;
         abort_if(isset($filtros['editar']) && !$edicion, 404);
 
-        $ciclosDisponibles = $catalogo === 'grupos' ? DB::table('ciclos_escolares')->where('activo',true)->where('fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('fecha_fin','>','fecha_inicio')->pluck('id')->map(fn($id)=>(int)$id)->all() : [];
+        $ciclosDisponibles = $catalogo === 'grupos' ? DB::table('ciclos_escolares')->where('activo', true)->where('fecha_fin', '>=', ReglasEscolares::hoy())->whereColumn('fecha_fin', '>', 'fecha_inicio')->pluck('id')->map(fn ($id) => (int)$id)->all() : [];
         return view('catalogos.index', compact('catalogo', 'titulo', 'campos', 'registros', 'edicion', 'ciclosDisponibles'));
     }
 
@@ -123,10 +123,14 @@ class CatalogoController extends Controller
         $catalogo = $request->route('catalogo');
         [$tabla] = $this->definicion($catalogo);
         $datos = $request->validate($this->reglas($request, $catalogo));
-        if ($catalogo === 'grupos') $datos['capacidad'] = $datos['capacidad'] ?? ReglasEscolares::CAPACIDAD_MAXIMA;
+        if ($catalogo === 'grupos') {
+            $datos['capacidad'] = $datos['capacidad'] ?? ReglasEscolares::CAPACIDAD_MAXIMA;
+        }
         try {
             DB::transaction(function () use ($catalogo, $tabla, $datos) {
-                if ($catalogo === 'ciclos') ReglasEscolares::validarCiclo($datos);
+                if ($catalogo === 'ciclos') {
+                    ReglasEscolares::validarCiclo($datos);
+                }
                 if ($catalogo === 'grupos' && !ReglasEscolares::cicloDisponible(DB::table('ciclos_escolares')->where('id', $datos['ciclo_escolar_id'])->lockForUpdate()->first())) {
                     throw ValidationException::withMessages(['ciclo_escolar_id' => 'Selecciona un ciclo habilitado que no esté vencido.']);
                 }
@@ -146,20 +150,26 @@ class CatalogoController extends Controller
         $id = (int) $request->route('id');
         abort_unless(DB::table($tabla)->where('id', $id)->exists(), 404);
         $datos = $request->validate($this->reglas($request, $catalogo, $id));
-        if ($catalogo === 'grupos') $datos['capacidad'] = $datos['capacidad'] ?? ReglasEscolares::CAPACIDAD_MAXIMA;
+        if ($catalogo === 'grupos') {
+            $datos['capacidad'] = $datos['capacidad'] ?? ReglasEscolares::CAPACIDAD_MAXIMA;
+        }
 
         try {
             DB::transaction(function () use ($catalogo, $tabla, $id, $datos, $request) {
                 // Igual orden que el registro de horarios para serializar cambios de ciclos.
-                if ($catalogo === 'ciclos') DB::table('ciclos_escolares')->orderBy('id')->lockForUpdate()->get();
+                if ($catalogo === 'ciclos') {
+                    DB::table('ciclos_escolares')->orderBy('id')->lockForUpdate()->get();
+                }
                 $actual = DB::table($tabla)->where('id', $id)->lockForUpdate()->first();
                 abort_unless($actual, 404);
-                if ($catalogo === 'ciclos') ReglasEscolares::validarCiclo($datos, $actual);
+                if ($catalogo === 'ciclos') {
+                    ReglasEscolares::validarCiclo($datos, $actual);
+                }
 
                 if ($catalogo === 'docentes' && $actual->estatus === 'Activo' && $datos['estatus'] === 'Inactivo') {
                     foreach (['grupo_materias','grupo_docente'] as $asignaciones) {
-                        if (DB::table($asignaciones.' as a')->join('grupos as g','g.id','=','a.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('a.docente_id',$id)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->exists()) {
-                            throw ValidationException::withMessages(['estatus'=>'El docente conserva asignaciones en un ciclo activo. Revisa las asignaciones antes de inactivarlo.']);
+                        if (DB::table($asignaciones.' as a')->join('grupos as g', 'g.id', '=', 'a.grupo_id')->join('ciclos_escolares as c', 'c.id', '=', 'g.ciclo_escolar_id')->where('a.docente_id', $id)->where('c.activo', true)->where('c.fecha_fin', '>=', ReglasEscolares::hoy())->whereColumn('c.fecha_fin', '>', 'c.fecha_inicio')->exists()) {
+                            throw ValidationException::withMessages(['estatus' => 'El docente conserva asignaciones en un ciclo activo. Revisa las asignaciones antes de inactivarlo.']);
                         }
                     }
                 }
@@ -180,7 +190,8 @@ class CatalogoController extends Controller
                     }
                 }
 
-                DB::table($tabla)->where('id', $id)->update($datos + ['updated_at' => now()]); \App\Services\Bitacora::registrar('catalogo.actualizado',$tabla,$id);
+                DB::table($tabla)->where('id', $id)->update($datos + ['updated_at' => now()]);
+                \App\Services\Bitacora::registrar('catalogo.actualizado', $tabla, $id);
             }, 3);
         } catch (UniqueConstraintViolationException $e) {
             throw ValidationException::withMessages(['registro' => 'Ya existe un registro con esos datos.']);

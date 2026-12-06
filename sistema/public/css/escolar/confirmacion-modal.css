@@ -1,0 +1,113 @@
+.sa-confirmacion {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(490px,calc(100% - 32px));
+    max-height: calc(100vh - 32px);
+    overflow: auto;
+    padding: 0;
+    border: 1px solid #AAB5C3;
+    border-radius: 14px;
+    background: #F0F2F5;
+    color: #253044;
+    box-shadow: 0 16px 60px #101b3050;
+    box-sizing: border-box;
+}
+
+.sa-confirmacion:not([open]) {
+    display: none;
+}
+
+.sa-confirmacion::backdrop {
+    background: #17243c80;
+}
+
+.sa-confirmacion-panel {
+    padding: 24px;
+}
+
+.sa-confirmacion-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.sa-confirmacion-header h2 {
+    flex: 1;
+    margin: 0;
+    font-size: 20px;
+}
+
+.sa-confirmacion-icono {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #F1E3C9;
+    color: #805419;
+    font-weight: 700;
+    font-size: 23px;
+}
+
+.sa-confirmacion-cerrar {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: #E3E7ED;
+    color: #24324A;
+    font-size: 26px;
+    cursor: pointer;
+}
+
+.sa-confirmacion-panel p {
+    margin: 16px 0;
+    overflow-wrap: anywhere;
+}
+
+.sa-confirmacion-panel [hidden] {
+    display: none !important;
+}
+
+#sa-confirmacion-detalle {
+    padding: 12px;
+    background: #E3E7ED;
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+#sa-confirmacion-estado label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+#sa-nuevo-estado {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid #AAB5C3;
+    border-radius: 8px;
+    padding: 8px 12px;
+    background: #E7ECF2;
+    color: #253044;
+    font-size: 16px;
+}
+
+.sa-confirmacion-acciones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 22px;
+}
+
+.sa-confirmacion button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.sa-confirmacion :is(button,select):focus-visible {
+    outline: 3px solid #405D91;
+    outline-offset: 3px;
+}

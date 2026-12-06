@@ -10,10 +10,10 @@ use Illuminate\Support\Facades\Route;
 
 // Recuperación de acceso mediante el broker de Laravel. El 2FA se conserva.
 Route::middleware('guest')->group(function () {
-    Route::get('/forgot-password',[\App\Http\Controllers\RecuperacionController::class,'solicitud'])->name('password.request');
-    Route::post('/forgot-password',[\App\Http\Controllers\RecuperacionController::class,'enviar'])->middleware('throttle:3,1')->name('password.email');
-    Route::get('/reset-password/{token}',[\App\Http\Controllers\RecuperacionController::class,'formulario'])->name('password.reset');
-    Route::post('/reset-password',[\App\Http\Controllers\RecuperacionController::class,'restablecer'])->middleware('throttle:5,1')->name('password.update');
+    Route::get('/forgot-password', [\App\Http\Controllers\RecuperacionController::class,'solicitud'])->name('password.request');
+    Route::post('/forgot-password', [\App\Http\Controllers\RecuperacionController::class,'enviar'])->middleware('throttle:3,1')->name('password.email');
+    Route::get('/reset-password/{token}', [\App\Http\Controllers\RecuperacionController::class,'formulario'])->name('password.reset');
+    Route::post('/reset-password', [\App\Http\Controllers\RecuperacionController::class,'restablecer'])->middleware('throttle:5,1')->name('password.update');
 });
 
 // Configuración inicial del 2FA
@@ -48,7 +48,7 @@ Route::middleware([
     Route::get('/respaldos', [\App\Http\Controllers\AdministracionController::class,'respaldos'])->middleware(RoleMiddleware::class.':administrador')->name('admin.respaldos');
 
     Route::get('/informes', [\App\Http\Controllers\InformeIndividualController::class,'index'])->middleware(RoleMiddleware::class.':administrador,direccion,secretaria,cajero,tutor,alumno')->name('informes.index');
-    Route::get('/informes/{id}/{tipo}', [\App\Http\Controllers\InformeIndividualController::class,'ver'])->whereNumber('id')->whereIn('tipo',['academico','materias','cuenta'])->middleware(RoleMiddleware::class.':administrador,direccion,secretaria,cajero,tutor,alumno')->name('informes.ver');
+    Route::get('/informes/{id}/{tipo}', [\App\Http\Controllers\InformeIndividualController::class,'ver'])->whereNumber('id')->whereIn('tipo', ['academico','materias','cuenta'])->middleware(RoleMiddleware::class.':administrador,direccion,secretaria,cajero,tutor,alumno')->name('informes.ver');
 
     // Rutas CRUD Alumnos con subida de archivos (SCRUM-22)
     Route::get('/alumnos', [AlumnoController::class, 'index'])
@@ -57,7 +57,7 @@ Route::middleware([
 
     Route::get('/alumnos/nuevo', [AlumnoController::class, 'create'])->middleware(RoleMiddleware::class.':administrador,secretaria')->name('alumnos.create');
     Route::get('/alumnos/{alumno}/expediente', [AlumnoController::class, 'show'])->middleware(RoleMiddleware::class.':administrador,secretaria')->name('alumnos.show');
-    Route::get('/alumnos/{alumno}/archivo/{tipo}', [AlumnoController::class,'archivo'])->whereIn('tipo',['foto','documento'])->middleware(RoleMiddleware::class.':administrador,secretaria')->name('alumnos.archivo');
+    Route::get('/alumnos/{alumno}/archivo/{tipo}', [AlumnoController::class,'archivo'])->whereIn('tipo', ['foto','documento'])->middleware(RoleMiddleware::class.':administrador,secretaria')->name('alumnos.archivo');
 
     Route::post('/alumnos', [AlumnoController::class, 'store'])
         ->middleware(RoleMiddleware::class.':administrador,secretaria')
@@ -116,7 +116,7 @@ Route::middleware([
     Route::get('/finanzas/exportar', [\App\Http\Controllers\FinanzasController::class,'exportar'])->middleware(RoleMiddleware::class.':administrador,cajero')->name('finanzas.exportar');
 
     Route::get('/cuentas-escolares', [\App\Http\Controllers\SeguimientoController::class,'cuentas'])->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.cuentas');
-    Route::patch('/cuentas-escolares/{tipo}/{id}', [\App\Http\Controllers\SeguimientoController::class,'vincular'])->whereIn('tipo',['docentes','alumnos'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.cuentas.vincular');
+    Route::patch('/cuentas-escolares/{tipo}/{id}', [\App\Http\Controllers\SeguimientoController::class,'vincular'])->whereIn('tipo', ['docentes','alumnos'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.cuentas.vincular');
     Route::get('/horarios', [\App\Http\Controllers\SeguimientoController::class,'horarios'])->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.horarios');
     Route::post('/horarios', [\App\Http\Controllers\SeguimientoController::class,'guardarHorario'])->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.horarios.store');
     Route::delete('/horarios/{id}', [\App\Http\Controllers\SeguimientoController::class,'quitarHorario'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('seguimiento.horarios.destroy');

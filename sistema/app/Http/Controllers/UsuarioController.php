@@ -28,26 +28,26 @@ class UsuarioController extends Controller
         $this->editable($request, $usuario);
         $datos = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => ['required','string','email','max:255',Rule::unique('users','email')->ignore($usuario->id)],
+            'email' => ['required','string','email','max:255',Rule::unique('users', 'email')->ignore($usuario->id)],
             'rol' => 'prohibited', 'activo' => 'prohibited', 'password' => 'prohibited',
         ]);
         try {
             DB::transaction(function () use ($request, $usuario, $datos) {
                 $actual = User::query()->lockForUpdate()->findOrFail($usuario->id);
                 $this->editable($request, $actual);
-                $actual->fill(['name'=>$datos['name'],'email'=>$datos['email']]);
+                $actual->fill(['name' => $datos['name'],'email' => $datos['email']]);
                 if ($actual->isDirty('email')) {
                     $actual->email_verified_at = null;
                 }
                 $campos = array_values(array_intersect(['name','email'], array_keys($actual->getDirty())));
                 if ($campos) {
                     $actual->save();
-                    Bitacora::registrar('usuario.editado','users',$actual->id,['campos'=>$campos]);
+                    Bitacora::registrar('usuario.editado', 'users', $actual->id, ['campos' => $campos]);
                 }
             });
         } catch (UniqueConstraintViolationException $e) {
-            throw ValidationException::withMessages(['email'=>'El correo ya pertenece a otra cuenta.']);
+            throw ValidationException::withMessages(['email' => 'El correo ya pertenece a otra cuenta.']);
         }
-        return redirect()->route('escolar.usuarios')->with('exito','Datos de la cuenta actualizados.');
+        return redirect()->route('escolar.usuarios')->with('exito', 'Datos de la cuenta actualizados.');
     }
 }

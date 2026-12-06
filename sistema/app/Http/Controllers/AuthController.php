@@ -26,7 +26,7 @@ class AuthController extends Controller
 
         // 3. Verificamos existencia, estado activo y contraseña encriptada (Hash::check)
         if ($usuario && $usuario->activo && Hash::check($request->password, $usuario->password)) {
-            
+
             // Guardamos la sesión oficial desde la base de datos
             session([
                 'user_id' => $usuario->id,

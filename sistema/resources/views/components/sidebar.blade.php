@@ -1,4 +1,3 @@
-
 <aside class="side" id="sa-menu-lateral">
 @php
     $usuarioMenu = auth()->user();
@@ -82,9 +81,5 @@
         <span><strong>{{ $usuarioMenu?->name ?? 'Usuario' }}</strong><small>{{ $usuarioMenu?->nombre_rol ?? 'Sin rol' }}</small></span>
     </div>
 </div>
-<style>
-.sa-menu-shell{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;width:100%;height:100%;box-sizing:border-box;color:#fff;line-height:1.45}
-.sa-menu-brand,.sa-menu-user{display:flex!important;align-items:center;gap:10px;min-width:0;padding:8px 4px;text-decoration:none!important;color:#fff!important;overflow-wrap:anywhere}.sa-menu-brand strong,.sa-menu-user strong{display:block;font-size:15px;font-weight:650}.sa-menu-brand small,.sa-menu-user small{display:block;font-size:13px;color:#DFE5F0;margin-top:3px}.sa-menu-logo{flex:0 0 36px;height:36px;border-radius:9px;background:#405D91;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
-.sa-menu-links{flex:1;min-height:0;overflow-y:auto;padding:15px 2px;scrollbar-width:thin}.sa-menu-label{margin:0 0 10px;padding:0 9px;font-size:12px;color:#DFE5F0;letter-spacing:.04em;text-transform:uppercase}.sa-menu-link,.sa-menu-section>summary,.sa-menu-sub>a{display:flex!important;align-items:center;gap:7px;position:relative!important;box-sizing:border-box;min-height:44px;padding:10px 12px;margin:3px 0;border-radius:8px;color:#F2F4F8!important;font-size:15px!important;font-weight:550;line-height:1.35;text-decoration:none!important;white-space:normal!important;overflow-wrap:anywhere}.sa-menu-section>summary{cursor:pointer;justify-content:space-between;list-style:none}.sa-menu-section>summary::-webkit-details-marker{display:none}.sa-menu-section>summary::after{content:'▾';font-size:16px;flex:none}.sa-menu-section[open]>summary::after{content:'▴'}.sa-menu-section[open]>summary{background:#334765}.sa-menu-sub{padding:1px 0 5px 10px;margin-left:8px;border-left:1px solid #74819A}.sa-menu-sub>a{font-size:14px!important;font-weight:450;min-height:44px;padding:9px 10px}.sa-menu-link[aria-current="page"],.sa-menu-sub>a[aria-current="page"]{background:#405D91!important;color:white!important;font-weight:700;border-left:3px solid #E6C88F}.sa-menu-link:hover,.sa-menu-sub>a:hover,.sa-menu-section>summary:hover{background:#334765}.sa-menu-shell :is(a,summary):focus-visible{outline:3px solid #E6C88F;outline-offset:-2px}.sa-menu-user{margin-top:auto;padding-top:12px;border-top:1px solid #586781;flex-shrink:0}
-</style>
+<link rel="stylesheet" href="{{ asset('css/escolar/sidebar.css') }}">
 </aside>

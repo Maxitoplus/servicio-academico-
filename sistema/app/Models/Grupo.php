@@ -6,6 +6,6 @@ use Illuminate\Database\Eloquent\Model;
 
 class Grupo extends Model
 {
-     protected $table = 'grupos';
+    protected $table = 'grupos';
     protected $guarded = [];
 }

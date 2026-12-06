@@ -1,0 +1,38 @@
+body main#contenido .sa-select-search {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    width: 100%;
+    margin-bottom: 6px;
+}
+
+body main#contenido .sa-select-search label {
+    font-weight: 500;
+    color: var(--muted);
+}
+
+body main#contenido .sa-select-search input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    box-sizing: border-box;
+    border-radius: 8px;
+}
+
+body main#contenido .sa-select-search small {
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+body main#contenido .sa-select-search+select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    max-width: 100%;
+}
+
+@media print {
+    .sa-select-search {
+        display: none !important;
+    }
+}

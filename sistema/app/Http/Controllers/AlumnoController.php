@@ -82,7 +82,7 @@ class AlumnoController extends Controller
             );
         }
 
-                // Filtros academicos relacionales
+        // Filtros academicos relacionales
         if (
             !empty($filtros['grado']) ||
             !empty($filtros['grupo']) ||
@@ -90,10 +90,12 @@ class AlumnoController extends Controller
         ) {
             $query->whereHas('inscripciones.grupo', function ($grupo) use ($filtros) {
 
-                foreach (['titular_id'=>'Titular','auxiliar_id'=>'Auxiliar'] as $campo=>$tipo) {
-                    if (!empty($filtros[$campo])) $grupo->whereExists(function($q) use($filtros,$campo,$tipo) {
-                        $q->selectRaw('1')->from('grupo_docente as gd')->whereColumn('gd.grupo_id','grupos.id')->where('gd.docente_id',$filtros[$campo])->where('gd.tipo_asignacion',$tipo);
-                    });
+                foreach (['titular_id' => 'Titular','auxiliar_id' => 'Auxiliar'] as $campo => $tipo) {
+                    if (!empty($filtros[$campo])) {
+                        $grupo->whereExists(function ($q) use ($filtros, $campo, $tipo) {
+                            $q->selectRaw('1')->from('grupo_docente as gd')->whereColumn('gd.grupo_id', 'grupos.id')->where('gd.docente_id', $filtros[$campo])->where('gd.tipo_asignacion', $tipo);
+                        });
+                    }
                 }
                 if (!empty($filtros['grado'])) {
                     $grupo->where('grado', $filtros['grado']);
@@ -122,7 +124,7 @@ class AlumnoController extends Controller
             ->orderByDesc('fecha_inicio')
             ->get();
 
-                // Filtro por historial financiero
+        // Filtro por historial financiero
         $estadoFinanciero = $filtros['estado_financiero'] ?? null;
 
         if ($estadoFinanciero === 'con_pagos') {
@@ -146,23 +148,29 @@ class AlumnoController extends Controller
         $cargoConSaldo = function ($inscripcion) {
             $inscripcion->whereExists(function ($cargo) {
                 $cargo->selectRaw('1')->from('cargos_escolares as ce')
-                    ->whereColumn('ce.inscripcion_id','inscripciones.id')
+                    ->whereColumn('ce.inscripcion_id', 'inscripciones.id')
                     ->whereRaw("ce.importe > (SELECT COALESCE(SUM(p.importe),0) FROM pagos p WHERE p.cargo_id=ce.id AND p.estatus=?)", ['Pagado']);
             });
         };
         $tieneCargos = function ($inscripcion) {
             $inscripcion->whereExists(function ($cargo) {
-                $cargo->selectRaw('1')->from('cargos_escolares as ce')->whereColumn('ce.inscripcion_id','inscripciones.id');
+                $cargo->selectRaw('1')->from('cargos_escolares as ce')->whereColumn('ce.inscripcion_id', 'inscripciones.id');
             });
         };
-        if ($estadoFinanciero === 'con_adeudo') $query->whereHas('inscripciones',$cargoConSaldo);
-        if ($estadoFinanciero === 'al_corriente') $query->whereHas('inscripciones',$tieneCargos)->whereDoesntHave('inscripciones',$cargoConSaldo);
-        if ($estadoFinanciero === 'sin_cargos') $query->whereDoesntHave('inscripciones',$tieneCargos);
+        if ($estadoFinanciero === 'con_adeudo') {
+            $query->whereHas('inscripciones', $cargoConSaldo);
+        }
+        if ($estadoFinanciero === 'al_corriente') {
+            $query->whereHas('inscripciones', $tieneCargos)->whereDoesntHave('inscripciones', $cargoConSaldo);
+        }
+        if ($estadoFinanciero === 'sin_cargos') {
+            $query->whereDoesntHave('inscripciones', $tieneCargos);
+        }
 
         // Paginacion real de 10 registros
         $alumnos = $query->with([
-            'inscripciones' => fn($q) => $q->where('estatus','Activa')->whereHas('grupo',fn($g)=>$g->whereIn('ciclo_escolar_id',CicloEscolar::query()->where('activo',true)->where('fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('fecha_fin','>','fecha_inicio')->select('id')))->orderByDesc('fecha_inscripcion')->orderByDesc('id')->with('grupo'),
-            'tutores' => fn($q) => $q->where('alumno_tutor.es_principal',true),
+            'inscripciones' => fn ($q) => $q->where('estatus', 'Activa')->whereHas('grupo', fn ($g) => $g->whereIn('ciclo_escolar_id', CicloEscolar::query()->where('activo', true)->where('fecha_fin', '>=', ReglasEscolares::hoy())->whereColumn('fecha_fin', '>', 'fecha_inicio')->select('id')))->orderByDesc('fecha_inscripcion')->orderByDesc('id')->with('grupo'),
+            'tutores' => fn ($q) => $q->where('alumno_tutor.es_principal', true),
         ])
             ->orderBy('apellido_paterno')
             ->orderBy('apellido_materno')
@@ -205,11 +213,11 @@ class AlumnoController extends Controller
     {
         $alumno->load(['tutores']);
         $inscripciones = \Illuminate\Support\Facades\DB::table('inscripciones as i')
-            ->join('grupos as g','g.id','=','i.grupo_id')
-            ->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')
-            ->where('i.alumno_id',$alumno->id)->select('i.id','i.estatus','i.fecha_inscripcion','g.grado','g.nombre_grupo','c.nombre as ciclo')
+            ->join('grupos as g', 'g.id', '=', 'i.grupo_id')
+            ->join('ciclos_escolares as c', 'c.id', '=', 'g.ciclo_escolar_id')
+            ->where('i.alumno_id', $alumno->id)->select('i.id', 'i.estatus', 'i.fecha_inscripcion', 'g.grado', 'g.nombre_grupo', 'c.nombre as ciclo')
             ->orderByDesc('c.fecha_inicio')->orderByDesc('i.id')->get();
-        return response()->view('alumnos-show',compact('alumno','inscripciones'))->header('Cache-Control','private, no-store');
+        return response()->view('alumnos-show', compact('alumno', 'inscripciones'))->header('Cache-Control', 'private, no-store');
     }
 
     // Buscar todas las palabras del nombre completo
@@ -248,8 +256,8 @@ class AlumnoController extends Controller
         if ($request->filled('curp') && is_string($request->input('curp'))) {
             $request->merge(['curp' => strtoupper(trim($request->input('curp')))]);
         }
-        $matricula = Rule::unique('alumnos','matricula');
-        $curp = Rule::unique('alumnos','curp');
+        $matricula = Rule::unique('alumnos', 'matricula');
+        $curp = Rule::unique('alumnos', 'curp');
         if ($alumno) {
             $matricula->ignore($alumno->id);
             $curp->ignore($alumno->id);
@@ -264,49 +272,59 @@ class AlumnoController extends Controller
             'estatus' => $alumno ? 'required|in:Activo,Baja,Egresado' : 'prohibited',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
             'documento' => 'nullable|file|mimes:pdf|max:5120',
-        ], ['curp.regex'=>'La CURP debe tener una estructura válida de 18 caracteres.', 'curp.unique'=>'La CURP ya está registrada.']);
+        ], ['curp.regex' => 'La CURP debe tener una estructura válida de 18 caracteres.', 'curp.unique' => 'La CURP ya está registrada.']);
     }
 
     private function guardarAlumno(Request $request, ?Alumno $alumno = null): Alumno
     {
-        $datos = $this->datosAlumno($request,$alumno);
+        $datos = $this->datosAlumno($request, $alumno);
         unset($datos['foto'],$datos['documento']);
-        if (!$alumno) $datos['estatus'] = 'Activo';
+        if (!$alumno) {
+            $datos['estatus'] = 'Activo';
+        }
         $nuevos = [];
         $anteriores = [];
         try {
-            foreach (['foto'=>'fotos','documento'=>'documentos'] as $campo=>$carpeta) {
+            foreach (['foto' => 'fotos','documento' => 'documentos'] as $campo => $carpeta) {
                 if ($request->hasFile($campo)) {
-                    $path = $request->file($campo)->store('alumnos/'.$carpeta,'local');
-                    if (!$path) throw ValidationException::withMessages([$campo=>'No fue posible guardar el archivo.']);
+                    $path = $request->file($campo)->store('alumnos/'.$carpeta, 'local');
+                    if (!$path) {
+                        throw ValidationException::withMessages([$campo => 'No fue posible guardar el archivo.']);
+                    }
                     $nuevos[$campo.'_path'] = $path;
                 }
             }
-            $resultado = DB::transaction(function () use ($alumno,$datos,$nuevos,&$anteriores) {
+            $resultado = DB::transaction(function () use ($alumno, $datos, $nuevos, &$anteriores) {
                 $actual = $alumno ? Alumno::query()->lockForUpdate()->findOrFail($alumno->id) : new Alumno();
-                if ($alumno && ($datos['estatus'] ?? 'Activo') !== 'Activo' && $actual->inscripciones()->where('estatus','Activa')->exists()) {
-                    throw ValidationException::withMessages(['estatus'=>'Cierra las inscripciones activas antes de dar de baja o egresar al alumno.']);
+                if ($alumno && ($datos['estatus'] ?? 'Activo') !== 'Activo' && $actual->inscripciones()->where('estatus', 'Activa')->exists()) {
+                    throw ValidationException::withMessages(['estatus' => 'Cierra las inscripciones activas antes de dar de baja o egresar al alumno.']);
                 }
                 if ($alumno && $actual->curp && empty($datos['curp'])) {
-                    throw ValidationException::withMessages(['curp'=>'No se puede retirar una CURP registrada.']);
+                    throw ValidationException::withMessages(['curp' => 'No se puede retirar una CURP registrada.']);
                 }
-                foreach ($nuevos as $campo=>$path) {
-                    if ($actual->{$campo}) $anteriores[$campo] = $actual->{$campo};
+                foreach ($nuevos as $campo => $path) {
+                    if ($actual->{$campo}) {
+                        $anteriores[$campo] = $actual->{$campo};
+                    }
                 }
                 $actual->fill($datos + $nuevos);
                 $campos = array_keys($actual->getDirty());
                 $actual->save();
-                Bitacora::registrar($alumno?'alumno.actualizado':'alumno.creado','alumnos',$actual->id,['campos'=>$campos]);
+                Bitacora::registrar($alumno ? 'alumno.actualizado' : 'alumno.creado', 'alumnos', $actual->id, ['campos' => $campos]);
                 return $actual;
-            },3);
+            }, 3);
         } catch (\Throwable $e) {
-            foreach ($nuevos as $path) Storage::disk('local')->delete($path);
-            if ($e instanceof UniqueConstraintViolationException) throw ValidationException::withMessages(['registro'=>'La matrícula o CURP ya pertenece a otro alumno.']);
+            foreach ($nuevos as $path) {
+                Storage::disk('local')->delete($path);
+            }
+            if ($e instanceof UniqueConstraintViolationException) {
+                throw ValidationException::withMessages(['registro' => 'La matrícula o CURP ya pertenece a otro alumno.']);
+            }
             throw $e;
         }
-        foreach ($anteriores as $campo=>$path) {
+        foreach ($anteriores as $campo => $path) {
             // Retirar únicamente archivos propios, sin borrar un archivo aún referenciado.
-            if (str_starts_with($path,'alumnos/') && !Alumno::where('foto_path',$path)->orWhere('documento_path',$path)->exists()) {
+            if (str_starts_with($path, 'alumnos/') && !Alumno::where('foto_path', $path)->orWhere('documento_path', $path)->exists()) {
                 Storage::disk('local')->delete($path);
             }
         }
@@ -316,44 +334,46 @@ class AlumnoController extends Controller
     public function store(Request $request)
     {
         $this->guardarAlumno($request);
-        return redirect()->route('alumnos')->with('exito','Alumno registrado correctamente.');
+        return redirect()->route('alumnos')->with('exito', 'Alumno registrado correctamente.');
     }
 
     public function edit(Alumno $alumno)
     {
-        return response()->view('alumnos-edit',compact('alumno'))->header('Cache-Control','private, no-store');
+        return response()->view('alumnos-edit', compact('alumno'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, Alumno $alumno)
     {
-        $this->guardarAlumno($request,$alumno);
-        return redirect()->route('alumnos.show',$alumno)->with('exito','Expediente actualizado correctamente.');
+        $this->guardarAlumno($request, $alumno);
+        return redirect()->route('alumnos.show', $alumno)->with('exito', 'Expediente actualizado correctamente.');
     }
 
     public function bajaLogica(Alumno $alumno)
     {
         DB::transaction(function () use ($alumno) {
             $actual = Alumno::query()->lockForUpdate()->findOrFail($alumno->id);
-            if ($actual->inscripciones()->where('estatus','Activa')->exists()) {
-                throw ValidationException::withMessages(['estatus'=>'Cierra las inscripciones activas antes de dar de baja al alumno.']);
+            if ($actual->inscripciones()->where('estatus', 'Activa')->exists()) {
+                throw ValidationException::withMessages(['estatus' => 'Cierra las inscripciones activas antes de dar de baja al alumno.']);
             }
             if ($actual->estatus !== 'Baja') {
-                $actual->update(['estatus'=>'Baja']);
-                Bitacora::registrar('alumno.baja','alumnos',$actual->id);
+                $actual->update(['estatus' => 'Baja']);
+                Bitacora::registrar('alumno.baja', 'alumnos', $actual->id);
             }
-        },3);
-        return redirect()->route('alumnos')->with('exito','El alumno fue dado de baja lógica.');
+        }, 3);
+        return redirect()->route('alumnos')->with('exito', 'El alumno fue dado de baja lógica.');
     }
 
     public function archivo(Alumno $alumno, string $tipo)
     {
-        $campo = match($tipo) {'foto'=>'foto_path','documento'=>'documento_path',default=>abort(404)};
+        $campo = match($tipo) {
+            'foto' => 'foto_path','documento' => 'documento_path',default => abort(404)
+        };
         $path = $alumno->{$campo};
         $patron = $tipo === 'foto' ? '~^alumnos/fotos/[A-Za-z0-9_-]+\.(jpg|jpeg|png)$~iD' : '~^alumnos/documentos/[A-Za-z0-9_-]+\.pdf$~iD';
-        abort_unless(is_string($path) && preg_match($patron,$path) && Storage::disk('local')->exists($path),404);
-        $mime = $tipo === 'documento' ? 'application/pdf' : (str_ends_with(strtolower($path),'.png')?'image/png':'image/jpeg');
+        abort_unless(is_string($path) && preg_match($patron, $path) && Storage::disk('local')->exists($path), 404);
+        $mime = $tipo === 'documento' ? 'application/pdf' : (str_ends_with(strtolower($path), '.png') ? 'image/png' : 'image/jpeg');
         return Storage::disk('local')->download($path, $tipo.'-'.$alumno->id.'.'.pathinfo($path,PATHINFO_EXTENSION), [
-            'Content-Type'=>$mime,'Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff',
+            'Content-Type' => $mime,'Cache-Control' => 'private, no-store','X-Content-Type-Options' => 'nosniff',
         ]);
     }
 }
