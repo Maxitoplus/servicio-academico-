@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 
+use App\Services\ReglasEscolares;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -84,8 +85,8 @@ class FinanzasController extends Controller
         $ciclos=DB::table('ciclos_escolares')->orderByDesc('fecha_inicio')->get();
         $grupos=DB::table('grupos')->distinct()->orderBy('nombre_grupo')->pluck('nombre_grupo');
         $inscripciones=DB::table('inscripciones as i')->join('alumnos as a','a.id','=','i.alumno_id')->join('grupos as g','g.id','=','i.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')
-            ->where('i.estatus','Activa')->where('a.estatus','Activo')->where('c.activo',true)
-            ->select('i.id','a.matricula','a.nombres','a.apellido_paterno','g.grado','g.nombre_grupo','c.nombre as ciclo')->orderBy('a.matricula')->get();
+            ->where('i.estatus','Activa')->where('a.estatus','Activo')->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')
+            ->select('i.id','a.matricula','a.nombres','a.apellido_paterno','a.apellido_materno','g.grado','g.nombre_grupo','c.nombre as ciclo')->orderBy('a.matricula')->get();
         return response()->view('finanzas.index',compact('cargos','resumen','conceptos','ciclos','inscripciones','grupos'))->header('Cache-Control','private, no-store');
     }
 
@@ -125,7 +126,7 @@ class FinanzasController extends Controller
                 if (!$i || $i->estatus!=='Activa' || !DB::table('alumnos')->where('id',$i->alumno_id)->where('estatus','Activo')->exists()) $this->error('inscripcion_id','Selecciona una inscripción activa de un alumno activo.');
                 $g=DB::table('grupos')->where('id',$i->grupo_id)->first();
                 $ciclo=$g ? DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->first() : null;
-                if (!$ciclo || !$ciclo->activo) $this->error('inscripcion_id','El ciclo debe estar activo.');
+                if (!ReglasEscolares::cicloDisponible($ciclo)) $this->error('inscripcion_id','El ciclo debe estar habilitado y no vencido.');
                 if ($d['periodo'] < substr($ciclo->fecha_inicio,0,7) || $d['periodo'] > substr($ciclo->fecha_fin,0,7)) $this->error('periodo','El mes del cargo debe pertenecer al ciclo escolar de la inscripción.');
                 if ($d['vence'] < now('America/Monterrey')->toDateString()) $this->error('vence','La fecha límite no puede ser anterior a hoy.');
                 $c=DB::table('conceptos_pago')->where('id',$d['concepto_pago_id'])->lockForUpdate()->first();

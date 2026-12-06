@@ -15,7 +15,13 @@
 .sa-organizacion .so-check{display:flex;align-items:center;gap:9px;width:fit-content;min-height:44px;margin-top:12px;font-weight:500}
 .sa-organizacion .so-check input{width:19px;height:19px;margin:0;accent-color:#405D91}
 .sa-organizacion .so-table-wrap{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:9px}
-.sa-organizacion .so-results{min-width:630px}.sa-organizacion .so-results td{vertical-align:middle}.sa-organizacion .so-results td:last-child{width:1%;white-space:nowrap}
+.sa-organizacion .so-results{min-width:calc(680px * var(--sa-scale,1));table-layout:auto}
+.sa-organizacion .so-results.so-results-finanzas{min-width:calc(790px * var(--sa-scale,1))}
+.sa-organizacion .so-results td{vertical-align:middle}
+.sa-organizacion .so-results .so-action-cell{width:9em;min-width:9em;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+.sa-organizacion .so-results .so-action-cell .btn{white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:7.5em;max-width:none}
+.sa-organizacion .so-results .sa-status{white-space:nowrap}
+.sa-organizacion .so-report-filters .so-actions .btn{white-space:nowrap;flex-shrink:0}
 .sa-organizacion .so-money{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sa-organizacion .so-week{table-layout:fixed;min-width:780px;border-collapse:collapse;width:100%;margin:0}
 body main .sa-organizacion table.so-week th,body main .sa-organizacion table.so-week td{border:1px solid #C8D0DA;text-align:center;padding:7px;vertical-align:middle}

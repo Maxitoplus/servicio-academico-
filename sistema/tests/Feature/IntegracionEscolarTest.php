@@ -263,7 +263,7 @@ class IntegracionEscolarTest extends TestCase
         $this->actingAs($this->tutor)->get('/informes/'.$this->i.'/academico')->assertOk();
         $this->get('/informes/'.$this->j.'/academico')->assertNotFound();
         $this->get('/informes/'.$this->j.'/cuenta?pdf=1')->assertNotFound();
-        $this->get('/informes')->assertOk()->assertViewHas('registros',fn($p)=>$p->total()===1);
+        $this->get('/informes')->assertRedirect(route('tutor.index').'#portal-calificaciones');
         $this->actingAs($this->alumno)->get('/informes/'.$this->j.'/materias')->assertNotFound();
         $this->actingAs($this->cajero)->get('/informes/'.$this->i.'/academico')->assertForbidden();
         $this->get('/informes/'.$this->i.'/cuenta')->assertOk();
@@ -397,6 +397,145 @@ class IntegracionEscolarTest extends TestCase
             ->assertViewHas('registros',fn($r)=>$r->total()===1);
         $this->get('/usuarios')->assertOk()->assertSee('data-confirm',false)->assertDontSee('return confirm(',false);
         $this->get('/horarios')->assertOk()->assertSee('sa-confirmacion',false);
+    }
+
+    public function test_portales_muestran_horario_semanal_autorizado(): void
+    {
+        $this->crear('horarios',['grupo_materia_id'=>$this->gm,'dia'=>1,'inicio'=>'08:00:00','fin'=>'09:00:00','aula'=>'Aula Portal']);
+        $this->actingAs($this->tutor)->get('/tutor')->assertOk()->assertSee('portal-horario',false)->assertSee('Aula Portal')->assertSee('Lunes');
+        $this->actingAs($this->alumno)->get('/mi-expediente')->assertOk()->assertSee('Aula Portal');
+        $this->actingAs($this->docente)->get('/mi-docencia')->assertOk()->assertSee('Aula Portal')->assertSee('Mi horario semanal');
+    }
+
+    public function test_navegacion_y_preferencias_visuales(): void
+    {
+        $this->actingAs($this->admin)->get('/')->assertOk()->assertSee('sa-menu-toggle',false)->assertSee('sa-texto',false)->assertSee(route('informes.index'),false);
+    }
+
+    public function test_rh_gestiona_solo_personal_docente(): void
+    {
+        $rh=$this->cuenta('rh');
+        $this->actingAs($rh)->get('/')->assertOk()->assertSee(route('docentes'),false);
+        $this->get('/docentes?estatus=Activo')->assertOk()->assertViewHas('registros',fn($r)=>$r->total()===2);
+        $this->post('/docentes',['numero_empleado'=>'RH-001','nombres'=>'María','apellidos'=>'Personal','email'=>'personal@example.test','estatus'=>'Activo'])->assertRedirect(route('docentes'));
+        $id=DB::table('docentes')->where('numero_empleado','RH-001')->value('id');
+        $this->assertNotNull($id);
+        $this->put('/docentes/'.$id,['numero_empleado'=>'RH-001','nombres'=>'María','apellidos'=>'Personal','email'=>'personal@example.test','estatus'=>'Inactivo'])->assertRedirect(route('docentes'));
+        $this->get('/docentes?estatus=Inactivo')->assertOk()->assertViewHas('registros',fn($r)=>$r->total()===1);
+        $asignado=DB::table('docentes')->where('user_id',$this->docente->id)->first();
+        $this->putJson('/docentes/'.$asignado->id,['numero_empleado'=>$asignado->numero_empleado,'nombres'=>$asignado->nombres,'apellidos'=>$asignado->apellidos,'estatus'=>'Inactivo'])->assertUnprocessable()->assertJsonValidationErrors('estatus');
+        foreach(['/alumnos','/finanzas','/usuarios','/calificaciones','/materias','/cuentas-escolares','/informes','/reportes'] as $url) $this->get($url)->assertForbidden();
+        $this->post('/materias',['clave'=>'RH-NO','nombre'=>'No permitido'])->assertForbidden();
+    }
+
+    public function test_alumno_tutor_y_cajero_tienen_navegacion_especifica(): void
+    {
+        $c=$this->crear('alumnos',['matricula'=>'TEST-C','nombres'=>'Compañera Visible','apellido_paterno'=>'Prueba','estatus'=>'Activo']);
+        $this->crear('inscripciones',['alumno_id'=>$c,'grupo_id'=>$this->g,'fecha_inscripcion'=>'2026-09-01','estatus'=>'Activa']);
+        $this->actingAs($this->alumno)->get('/informes?tipo=materias')->assertRedirect(route('seguimiento.alumno').'#portal-materias');
+        $this->get('/mi-expediente')->assertOk()->assertDontSee('Buscar alumno')->assertSee('Compañera Visible')->assertDontSee('Persona Beta')->assertViewHas('companeros',fn($r)=>$r->count()===1 && !isset($r->first()->matricula));
+        $this->get('/mi-expediente?inscripcion='.$this->j)->assertNotFound();
+        $this->get('/informes/'.$this->i.'/academico')->assertOk()->assertSee('Volver al expediente');
+        $this->actingAs($this->tutor)->get('/tutor')->assertOk()->assertDontSee('Compañera Visible')->assertDontSee('Buscar alumno');
+        $this->get('/informes?tipo=cuenta')->assertRedirect(route('tutor.index').'#portal-finanzas');
+        $this->actingAs($this->cajero)->get('/informes?tipo=cuenta')->assertOk()->assertSee('Estados de cuenta')->assertSee('Ver cuenta')->assertSee('so-action-cell',false)->assertDontSee('Materias asignadas');
+        $this->get('/informes?tipo=academico')->assertForbidden();
+    }
+
+    public function test_capacidad_de_grupo_limite_y_valor_por_defecto(): void
+    {
+        $this->actingAs($this->admin);
+        $ciclo=DB::table('grupos')->where('id',$this->g)->value('ciclo_escolar_id');
+        $d=['ciclo_escolar_id'=>$ciclo,'grado'=>5,'nombre_grupo'=>'Z'];
+        foreach ([0,46,100,1.5,-1] as $capacidad) $this->postJson('/grupos',$d+['capacidad'=>$capacidad])->assertUnprocessable()->assertJsonValidationErrors('capacidad');
+        $this->postJson('/grupos',$d)->assertRedirect(route('grupos'));
+        $g=DB::table('grupos')->where('nombre_grupo','Z')->first();
+        $this->assertSame(45,(int)$g->capacidad);
+        $this->putJson('/grupos/'.$g->id,$d+['capacidad'=>46])->assertUnprocessable()->assertJsonValidationErrors('capacidad');
+        $this->putJson('/grupos/'.$g->id,$d+['capacidad'=>45])->assertRedirect(route('grupos'));
+        $this->get('/grupos')->assertOk()->assertSee('max="45"',false);
+    }
+
+    public function test_ciclos_nuevos_y_edicion_historica(): void
+    {
+        $this->actingAs($this->admin);
+        $d=['nombre'=>'Ciclo nuevo','fecha_inicio'=>'2026-12-05','fecha_fin'=>'2027-07-31','activo'=>1];
+        $this->postJson('/ciclos',array_replace($d,['fecha_inicio'=>'2026-12-04']))->assertUnprocessable()->assertJsonValidationErrors('fecha_inicio');
+        $this->postJson('/ciclos',array_replace($d,['fecha_fin'=>'2026-12-04']))->assertUnprocessable()->assertJsonValidationErrors('fecha_fin');
+        $this->postJson('/ciclos',array_replace($d,['fecha_fin'=>'2026-12-05']))->assertUnprocessable()->assertJsonValidationErrors('fecha_fin');
+        $this->postJson('/ciclos',$d)->assertRedirect(route('ciclos'));
+        $ciclo=DB::table('grupos')->where('id',$this->g)->value('ciclo_escolar_id');
+        $vigente=['nombre'=>'2026-2027','fecha_inicio'=>'2026-08-01','fecha_fin'=>'2027-07-31','activo'=>1];
+        $this->putJson('/ciclos/'.$ciclo,$vigente)->assertRedirect(route('ciclos'));
+        $this->putJson('/ciclos/'.$ciclo,array_replace($vigente,['fecha_inicio'=>'2026-08-02']))->assertUnprocessable()->assertJsonValidationErrors('fecha_inicio');
+        $this->putJson('/ciclos/'.$ciclo,array_replace($vigente,['fecha_inicio'=>'2026-12-06']))->assertUnprocessable()->assertJsonValidationErrors('fecha_inicio');
+        $h=$this->crear('ciclos_escolares',['nombre'=>'Histórico','fecha_inicio'=>'2025-08-01','fecha_fin'=>'2026-07-31','activo'=>true]);
+        $historico=['nombre'=>'Histórico','fecha_inicio'=>'2025-08-01','fecha_fin'=>'2026-07-31','activo'=>1];
+        $this->putJson('/ciclos/'.$h,$historico)->assertUnprocessable()->assertJsonValidationErrors('activo');
+        $this->putJson('/ciclos/'.$h,array_replace($historico,['activo'=>0]))->assertRedirect(route('ciclos'));
+        $this->assertDatabaseHas('ciclos_escolares',['id'=>$h,'fecha_inicio'=>'2025-08-01','fecha_fin'=>'2026-07-31','activo'=>false]);
+    }
+
+    public function test_capacidad_legacy_no_permite_inscripcion_46(): void
+    {
+        $this->actingAs($this->admin);
+        // Null from older versions must never mean unlimited.
+        DB::table('grupos')->where('id',$this->g)->update(['capacidad'=>null]);
+        for ($n=2;$n<=44;$n++) {
+            $a=$this->crear('alumnos',['matricula'=>'LIM-'.$n,'nombres'=>'Alumno '.$n,'apellido_paterno'=>'Prueba','estatus'=>'Activo']);
+            $this->crear('inscripciones',['alumno_id'=>$a,'grupo_id'=>$this->g,'fecha_inscripcion'=>'2026-09-01','estatus'=>'Activa']);
+        }
+        $a45=$this->crear('alumnos',['matricula'=>'LIM-45','nombres'=>'Alumno 45','apellido_paterno'=>'Prueba','estatus'=>'Activo']);
+        $a46=$this->crear('alumnos',['matricula'=>'LIM-46','nombres'=>'Alumno 46','apellido_paterno'=>'Prueba','estatus'=>'Activo']);
+        $d=['grupo_id'=>$this->g,'fecha_inscripcion'=>'2026-12-05'];
+        $this->postJson('/inscripciones',$d+['alumno_id'=>$a45])->assertRedirect(route('escolar.inscripciones'));
+        $this->postJson('/inscripciones',$d+['alumno_id'=>$a46])->assertUnprocessable()->assertJsonValidationErrors('grupo_id');
+        DB::table('grupos')->where('id',$this->g)->update(['capacidad'=>100]);
+        $this->postJson('/inscripciones',$d+['alumno_id'=>$a46])->assertUnprocessable()->assertJsonValidationErrors('grupo_id');
+        $g=DB::table('grupos')->where('id',$this->g)->first();
+        $this->putJson('/grupos/'.$this->g,['ciclo_escolar_id'=>$g->ciclo_escolar_id,'grado'=>$g->grado,'nombre_grupo'=>$g->nombre_grupo,'capacidad'=>44])->assertUnprocessable()->assertJsonValidationErrors('capacidad');
+        $this->assertSame(45,DB::table('inscripciones')->where('grupo_id',$this->g)->where('estatus','Activa')->count());
+    }
+
+    public function test_ciclo_vencido_bloquea_nuevas_operaciones_no_historial(): void
+    {
+        $this->actingAs($this->admin);
+        $ciclo=DB::table('grupos')->where('id',$this->g)->value('ciclo_escolar_id');
+        DB::table('ciclos_escolares')->where('id',$ciclo)->update(['fecha_fin'=>'2026-12-04']);
+        $a=$this->crear('alumnos',['matricula'=>'EXP-A','nombres'=>'Expirado','apellido_paterno'=>'Prueba','estatus'=>'Activo']);
+        $this->postJson('/grupos',['ciclo_escolar_id'=>$ciclo,'grado'=>5,'nombre_grupo'=>'X','capacidad'=>30])->assertUnprocessable()->assertJsonValidationErrors('ciclo_escolar_id');
+        $this->postJson('/inscripciones',['grupo_id'=>$this->g,'alumno_id'=>$a,'fecha_inscripcion'=>'2026-12-05'])->assertUnprocessable()->assertJsonValidationErrors('grupo_id');
+        $this->postJson('/calificaciones',['inscripcion_id'=>$this->i,'grupo_materia_id'=>$this->gm,'periodo'=>'Bimestre 1','calificacion'=>'8.50'])->assertUnprocessable()->assertJsonValidationErrors('inscripcion_id');
+        $this->postJson('/horarios',['grupo_materia_id'=>$this->gm,'dia'=>1,'inicio'=>'08:00','fin'=>'09:00','aula'=>'Aula'])->assertUnprocessable()->assertJsonValidationErrors('grupo_materia_id');
+        $this->postJson('/finanzas/cargos',$this->datosCargo(['periodo'=>'2026-12']))->assertUnprocessable()->assertJsonValidationErrors('inscripcion_id');
+        $this->get('/informes/'.$this->i.'/academico')->assertOk();
+        $this->get('/horarios?grupo_id='.$this->g)->assertOk()->assertSee('Ciclo histórico');
+        $this->actingAs($this->cajero)->postJson('/finanzas/cargos/'.$this->cargo.'/pagar',$this->datosPago('100.00','Q'))->assertRedirect();
+    }
+
+    public function test_selectores_escolares_muestran_nombre_completo_y_grupo(): void
+    {
+        DB::table('alumnos')->where('id',$this->a)->update(['apellido_materno'=>'Segundo']);
+        $this->actingAs($this->admin)->get('/vinculos')->assertOk()->assertSee('Persona Alfa Prueba Segundo')->assertSee('sa-select-search',false);
+        $this->get('/calificaciones')->assertOk()->assertSee('data-sa-grupo-origen',false)->assertSee('data-grupo="'.$this->g.'"',false);
+        $this->get('/finanzas')->assertOk()->assertSee('Persona Alfa Prueba Segundo');
+    }
+
+    public function test_horarios_entre_ciclos_y_cambios_de_fecha(): void
+    {
+        $this->actingAs($this->admin);
+        $gm=DB::table('grupo_materias')->where('id',$this->gm)->first();
+        $f=$this->crear('ciclos_escolares',['nombre'=>'2027-2028','fecha_inicio'=>'2027-08-01','fecha_fin'=>'2028-07-31','activo'=>true]);
+        $gf=$this->crear('grupos',['ciclo_escolar_id'=>$f,'grado'=>4,'nombre_grupo'=>'F','capacidad'=>30]);
+        $mf=$this->crear('grupo_materias',['grupo_id'=>$gf,'materia_id'=>$gm->materia_id,'docente_id'=>$gm->docente_id]);
+        $d=['grupo_materia_id'=>$this->gm,'dia'=>1,'inicio'=>'08:00','fin'=>'09:00','aula'=>'Aula compartida'];
+        $this->postJson('/horarios',$d)->assertRedirect();
+        $this->postJson('/horarios',array_replace($d,['grupo_materia_id'=>$this->gmOtro,'aula'=>'AULA COMPARTIDA']))->assertUnprocessable()->assertJsonValidationErrors('inicio');
+        // El mismo docente puede impartir en una semana equivalente de un ciclo que aún no coincide.
+        $this->postJson('/horarios',array_replace($d,['grupo_materia_id'=>$mf]))->assertRedirect();
+        $this->putJson('/ciclos/'.$f,['nombre'=>'2027-2028','fecha_inicio'=>'2027-07-31','fecha_fin'=>'2028-07-31','activo'=>1])->assertUnprocessable()->assertJsonValidationErrors('fecha_fin');
+        $this->assertDatabaseHas('ciclos_escolares',['id'=>$f,'fecha_inicio'=>'2027-08-01']);
+        $this->assertDatabaseCount('horarios',2);
     }
 
     public function test_pantallas_principales_renderizan(): void

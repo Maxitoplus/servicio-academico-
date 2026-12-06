@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ReglasEscolares;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -24,13 +25,13 @@ class DashboardController extends Controller
     {
         $user = $request->user();
         $hoy = now('America/Monterrey');
-        $ciclos = DB::table('ciclos_escolares')->where('activo', true)->orderByDesc('fecha_inicio')->pluck('nombre');
+        $ciclos = DB::table('ciclos_escolares')->where('activo', true)->where('fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('fecha_fin','>','fecha_inicio')->orderByDesc('fecha_inicio')->pluck('nombre');
         $indicadores = [];
         $movimientos = collect();
         $avisos = [];
         if ($user->tieneRol('administrador', 'direccion', 'secretaria')) {
             $indicadores[] = ['Alumnos activos', DB::table('alumnos')->where('estatus', 'Activo')->count(), 'Alumnos registrados con estado activo'];
-            $indicadores[] = ['Grupos en ciclos activos', DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('c.activo',true)->count(), 'Todos los ciclos activos'];
+            $indicadores[] = ['Grupos en ciclos activos', DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->count(), 'Todos los ciclos activos'];
         }
         if ($user->tieneRol('administrador', 'direccion', 'rh')) {
             $indicadores[] = ['Docentes activos', DB::table('docentes')->where('estatus','Activo')->count(), 'Personal docente'];
@@ -62,6 +63,7 @@ class DashboardController extends Controller
             'administrador' => [['alumnos','Alumnos','Consulta y registra expedientes'],['escolar.inscripciones','Inscripciones','Asigna alumnos a grupos'],['finanzas.index','Cargos y cobros','Consulta saldos y registra abonos'],['reportes.index','Reportes','Consulta indicadores por ciclo']],
             'secretaria' => [['alumnos','Alumnos','Gestiona expedientes'],['escolar.inscripciones','Inscripciones','Consulta y registra inscripciones'],['escolar.tutores','Tutores','Gestiona contactos familiares'],['grupos','Grupos','Organiza grupos escolares']],
             'direccion' => [['reportes.index','Reportes institucionales','Consulta cifras académicas y financieras']],
+            'rh' => [['docentes','Personal docente','Registra y actualiza los datos del personal']],
             default => [],
         };
         return response()->view('home',compact('user','ciclos','indicadores','movimientos','avisos','accesos'))->header('Cache-Control','private, no-store');

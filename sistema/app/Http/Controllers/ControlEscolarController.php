@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\ReglasEscolares;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,10 +18,10 @@ class ControlEscolarController extends Controller
     private function opciones(): array
     {
         return [
-            'alumnos' => DB::table('alumnos')->where('estatus','Activo')->orderBy('matricula')->get()->mapWithKeys(fn($a) => [$a->id => "$a->matricula - $a->nombres $a->apellido_paterno"])->all(),
-            'tutores' => DB::table('tutores')->orderBy('nombres')->get()->mapWithKeys(fn($t) => [$t->id => "$t->nombres $t->apellido_paterno"])->all(),
+            'alumnos' => DB::table('alumnos')->where('estatus','Activo')->orderBy('matricula')->get()->mapWithKeys(fn($a) => [$a->id => trim("$a->matricula - $a->nombres $a->apellido_paterno ".($a->apellido_materno ?? ''))])->all(),
+            'tutores' => DB::table('tutores')->orderBy('nombres')->get()->mapWithKeys(fn($t) => [$t->id => trim("$t->nombres $t->apellido_paterno ".($t->apellido_materno ?? ''))])->all(),
             'cuentasTutor' => DB::table('users')->where('rol','tutor')->where('activo',true)->whereNotIn('id', DB::table('tutores')->whereNotNull('user_id')->select('user_id'))->orderBy('email')->pluck('email','id')->all(),
-            'grupos' => DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('c.activo',true)->select('g.id','g.grado','g.nombre_grupo','c.nombre as ciclo')->orderBy('g.grado')->get()->mapWithKeys(fn($g) => [$g->id => "$g->grado$g->nombre_grupo - $g->ciclo"])->all(),
+            'grupos' => DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->select('g.id','g.grado','g.nombre_grupo','c.nombre as ciclo')->orderBy('g.grado')->get()->mapWithKeys(fn($g) => [$g->id => "$g->grado$g->nombre_grupo - $g->ciclo"])->all(),
             'docentes' => DB::table('docentes')->where('estatus','Activo')->orderBy('nombres')->get()->mapWithKeys(fn($d) => [$d->id => "$d->numero_empleado - $d->nombres $d->apellidos"])->all(),
             'materias' => DB::table('materias')->where('activa',true)->orderBy('nombre')->pluck('nombre','id')->all(),
         ];
@@ -160,7 +161,7 @@ class ControlEscolarController extends Controller
     private function grupoActivo(int $id): object
     {
         $g = DB::table('grupos')->where('id',$id)->lockForUpdate()->first();
-        if (!$g || !DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->where('activo',true)->exists()) {
+        if (!$g || !DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->where('activo',true)->where('fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('fecha_fin','>','fecha_inicio')->exists()) {
             $this->error('grupo_id','Selecciona un grupo de un ciclo activo.');
         }
         return $g;
@@ -173,7 +174,7 @@ class ControlEscolarController extends Controller
             'usuarios'=>['name'=>'required|string|max:255','email'=>'required|email|max:255|unique:users,email','password'=>['required','string','min:12','max:128','confirmed','regex:/[a-z]/','regex:/[A-Z]/','regex:/[0-9]/','regex:/[^a-zA-Z0-9]/'],'rol'=>['required',Rule::in(self::ROLES)]],
             'tutores'=>['nombres'=>'required|string|max:100','apellido_paterno'=>'required|string|max:60','apellido_materno'=>'nullable|string|max:60','telefono'=>'nullable|digits:10','email'=>'nullable|email|max:150','user_id'=>['nullable','integer',Rule::exists('users','id')->where('rol','tutor')->where('activo',true),'unique:tutores,user_id']],
             'vinculos'=>['alumno_id'=>'required|integer|exists:alumnos,id','tutor_id'=>'required|integer|exists:tutores,id','parentesco'=>'required|in:Padre,Madre,Tutor legal,Otro','es_principal'=>'required|boolean'],
-            'inscripciones'=>['alumno_id'=>'required|integer|exists:alumnos,id','grupo_id'=>'required|integer|exists:grupos,id','fecha_inscripcion'=>'required|date_format:Y-m-d|before_or_equal:today'],
+            'inscripciones'=>['alumno_id'=>'required|integer|exists:alumnos,id','grupo_id'=>'required|integer|exists:grupos,id','fecha_inscripcion'=>'required|date_format:Y-m-d|before_or_equal:'.ReglasEscolares::hoy()],
             'asignaciones-docentes'=>['grupo_id'=>'required|integer|exists:grupos,id','docente_id'=>'required|integer|exists:docentes,id','tipo_asignacion'=>'required|in:Titular,Auxiliar'],
             'asignaciones-materias'=>['grupo_id'=>'required|integer|exists:grupos,id','materia_id'=>'required|integer|exists:materias,id','docente_id'=>'required|integer|exists:docentes,id'],
             default=>abort(404),
@@ -206,7 +207,7 @@ class ControlEscolarController extends Controller
                 $g = $this->grupoActivo((int)$d['grupo_id']);
                 if ($modo==='inscripciones') {
                     if (DB::table('inscripciones as i')->join('grupos as g','g.id','=','i.grupo_id')->where('i.alumno_id',$d['alumno_id'])->where('g.ciclo_escolar_id',$g->ciclo_escolar_id)->where('i.estatus','Activa')->exists()) $this->error('alumno_id','El alumno ya tiene una inscripción activa en este ciclo.');
-                    if ($g->capacidad!==null && DB::table('inscripciones')->where('grupo_id',$g->id)->where('estatus','Activa')->count()>=$g->capacidad) $this->error('grupo_id','El grupo alcanzó su capacidad.');
+                    if (DB::table('inscripciones')->where('grupo_id',$g->id)->where('estatus','Activa')->count()>=ReglasEscolares::capacidad($g->capacidad === null ? null : (int) $g->capacidad)) $this->error('grupo_id','El grupo alcanzó su capacidad.');
                     $inscripcion=DB::table('inscripciones')->insertGetId($d+['estatus'=>'Activa']+$ts);
                     \App\Services\Bitacora::registrar('inscripcion.creada','inscripciones',$inscripcion,['alumno_id'=>$d['alumno_id'],'grupo_id'=>$d['grupo_id']]);
                     return;

@@ -22,7 +22,7 @@
                         </select>
                         @if(!$campo['options'])<small>No hay registros disponibles en el catálogo correspondiente.</small>@endif
                     @else
-                        <input id="ce-{{ $clave }}" name="{{ $clave }}" type="{{ $campo['type'] }}" maxlength="{{ $campo['max'] }}" @if($campo['type']!=='password') value="{{ old($clave,$clave==='fecha_inscripcion' ? now()->toDateString() : '') }}" @else minlength="12" autocomplete="new-password" @endif @if($campo['required']) required @endif>
+                        <input id="ce-{{ $clave }}" name="{{ $clave }}" type="{{ $campo['type'] }}" maxlength="{{ $campo['max'] }}" @if($campo['type']!=='password') value="{{ old($clave,$clave==='fecha_inscripcion' ? \App\Services\ReglasEscolares::hoy() : '') }}" @else minlength="12" autocomplete="new-password" @endif @if($clave==='fecha_inscripcion') max="{{ \App\Services\ReglasEscolares::hoy() }}" @endif @if($campo['required']) required @endif>
                     @endif
                 </div>
             @endforeach

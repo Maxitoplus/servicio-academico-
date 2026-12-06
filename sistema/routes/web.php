@@ -76,7 +76,7 @@ Route::middleware([
         ->name('alumnos.baja');
 
     Route::get('/docentes', [\App\Http\Controllers\CatalogoController::class, 'index'])->defaults('catalogo', 'docentes')
-        ->middleware(RoleMiddleware::class.':administrador')
+        ->middleware(RoleMiddleware::class.':administrador,rh')
         ->name('docentes');
 
     Route::get('/grupos', [\App\Http\Controllers\CatalogoController::class, 'index'])->defaults('catalogo', 'grupos')
@@ -186,13 +186,13 @@ Route::middleware([
     Route::delete('/vinculos/{id}', [\App\Http\Controllers\ControlEscolarController::class, 'desvincular'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.vinculos.destroy');
     Route::post('/docentes', [\App\Http\Controllers\CatalogoController::class, 'store'])
         ->defaults('catalogo', 'docentes')
-        ->middleware(RoleMiddleware::class.':administrador')
+        ->middleware(RoleMiddleware::class.':administrador,rh')
         ->name('docentes.store');
 
     Route::put('/docentes/{id}', [\App\Http\Controllers\CatalogoController::class, 'update'])
         ->defaults('catalogo', 'docentes')
         ->whereNumber('id')
-        ->middleware(RoleMiddleware::class.':administrador')
+        ->middleware(RoleMiddleware::class.':administrador,rh')
         ->name('docentes.update');
     Route::post('/grupos', [\App\Http\Controllers\CatalogoController::class, 'store'])
         ->defaults('catalogo', 'grupos')

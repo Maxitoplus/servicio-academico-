@@ -85,3 +85,34 @@ Artisan::command('escuela:verificar-finanzas', function () {
     $this->info('Comprobaciones de integridad financiera sin incidencias.');
     return 0;
 })->purpose('Comprobar integridad financiera sin modificar datos');
+
+Artisan::command('escuela:verificar-escolar', function () {
+    $db = \Illuminate\Support\Facades\DB::class;
+    $hoy = \App\Services\ReglasEscolares::hoy();
+    $vencidos = $db::table('ciclos_escolares')->where('activo', true)->where('fecha_fin', '<', $hoy)->get(['id','nombre','fecha_fin']);
+    $grupos = $db::table('grupos')->where(function ($q) { $q->whereNull('capacidad')->orWhere('capacidad','>',45)->orWhere('capacidad','<',1); })->get(['id','grado','nombre_grupo','capacidad']);
+    $ocupacion = $db::table('inscripciones')->where('estatus','Activa')->groupBy('grupo_id')->selectRaw('grupo_id, COUNT(*) AS total');
+    $excesos = $db::table('grupos as g')->joinSub($ocupacion,'o','o.grupo_id','=','g.id')->where(function ($q) { $q->where('o.total','>',45)->orWhereColumn('o.total','>','g.capacidad'); })->get(['g.id','g.grado','g.nombre_grupo','g.capacidad','o.total']);
+    $fechas = $db::table('ciclos_escolares')->whereColumn('fecha_fin','<=','fecha_inicio')->count();
+    $duplicadas = $db::query()->fromSub($db::table('inscripciones as i')->join('grupos as g','g.id','=','i.grupo_id')->where('i.estatus','Activa')->groupBy('i.alumno_id','g.ciclo_escolar_id')->selectRaw('i.alumno_id, g.ciclo_escolar_id, COUNT(*) AS total')->havingRaw('COUNT(*) > 1'),'duplicadas')->count();
+    $notasInvalidas = $db::table('calificaciones as n')->join('inscripciones as i','i.id','=','n.inscripcion_id')->join('grupo_materias as gm','gm.id','=','n.grupo_materia_id')->where(function($q){$q->whereColumn('i.grupo_id','<>','gm.grupo_id')->orWhere('n.calificacion','<',0)->orWhere('n.calificacion','>',10);})->count();
+    $sinPrincipal = $db::table('alumnos as a')->where('a.estatus','Activo')->whereExists(fn($q)=>$q->selectRaw('1')->from('inscripciones as i')->whereColumn('i.alumno_id','a.id')->where('i.estatus','Activa'))->whereNotExists(fn($q)=>$q->selectRaw('1')->from('alumno_tutor as t')->whereColumn('t.alumno_id','a.id')->where('t.es_principal',true))->count();
+    $this->table(['Comprobación','Incidencias'], [
+        ['Ciclos vencidos marcados activos', $vencidos->count()],
+        ['Grupos con capacidad antigua inválida o vacía', $grupos->count()],
+        ['Grupos con inscripciones sobre el límite', $excesos->count()],
+        ['Ciclos con rango de fechas inválido', $fechas],
+        ['Inscripciones activas duplicadas por alumno y ciclo', $duplicadas],
+        ['Calificaciones fuera del rango o grupo incorrecto', $notasInvalidas],
+    ]);
+    $this->line('Alumnos inscritos sin contacto principal (informativo): '.$sinPrincipal);
+    foreach ($vencidos as $c) $this->warn('Ciclo #'.$c->id.' ('.$c->nombre.') vencido el '.$c->fecha_fin.'. Desactívalo desde Catálogos si corresponde.');
+    foreach ($grupos as $g) $this->warn('Grupo #'.$g->id.' ('.$g->grado.$g->nombre_grupo.'): capacidad almacenada '.($g->capacidad ?? 'vacía').'. Editar a un valor de 1 a 45 si su ocupación lo permite.');
+    foreach ($excesos as $g) $this->warn('Grupo #'.$g->id.': '.$g->total.' inscripciones activas. Requiere revisión manual sin borrar historial.');
+    if ($vencidos->isNotEmpty() || $grupos->isNotEmpty() || $excesos->isNotEmpty() || $fechas || $duplicadas || $notasInvalidas) {
+        $this->warn('No se modificó ningún registro. Los límites nuevos ya se aplican a las operaciones del sistema.');
+        return 1;
+    }
+    $this->info('Comprobaciones escolares sin incidencias.');
+    return 0;
+})->purpose('Detectar inconsistencias escolares sin modificar datos');

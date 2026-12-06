@@ -24,41 +24,7 @@
     @if($grupo)
         <section class="card">
             <div class="so-heading"><div><h2>Horario semanal</h2><p class="sub">{{ $grupo->grado }}° {{ $grupo->nombre_grupo }} · {{ $grupo->ciclo }} · {{ $horarios->count() }} clases registradas</p></div><button type="button" class="btn s sa-print-hide" onclick="window.print()">Imprimir horario</button></div>
-            @if($conflictos)
-                <p class="sa-notice sa-warning">Hay clases con horarios superpuestos. Se muestran sus intervalos exactos para no ocultar registros; revísalos en Clases registradas.</p>
-            @endif
-            @if($filas)
-                <div class="so-table-wrap" tabindex="0" role="region" aria-label="Horario semanal desplazable">
-                    <table class="so-week"><thead><tr><th scope="col">Hora</th>
-                        @foreach($dias as $dia)
-                            <th scope="col">{{ $dia }}</th>
-                        @endforeach
-                    </tr></thead><tbody>
-                    @foreach($filas as $fila)
-                        <tr><th scope="row">{{ $fila['inicio'] }}<br>{{ $fila['fin'] }}</th>
-                            @foreach($dias as $id=>$dia)
-                                @if(isset($fila['celdas'][$id]))
-                                    @php($celda=$fila['celdas'][$id])
-                                    <td rowspan="{{ $celda['span'] }}">
-                                        @foreach($celda['clases'] as $h)
-                                            <div class="so-class so-tone-{{ (int)$h->grupo_materia_id % 5 }}">
-                                                <strong>{{ $h->materia }}</strong>
-                                                <span>{{ trim(($h->docente??'').' '.($h->apellidos??'')) ?: 'Sin docente' }}</span>
-                                                @if($h->aula)
-                                                    <small>{{ $h->aula }}</small>
-                                                @endif
-                                            </div>
-                                        @endforeach
-                                    </td>
-                                @endif
-                            @endforeach
-                        </tr>
-                    @endforeach
-                    </tbody></table>
-                </div>
-            @else
-                <p class="so-empty">Este grupo todavía no tiene clases registradas.</p>
-            @endif
+            @include('seguimiento.cuadricula-semanal',['mostrarGrupo'=>false])
         </section>
         @if($grupo->activo)
             <section class="card sa-print-hide">

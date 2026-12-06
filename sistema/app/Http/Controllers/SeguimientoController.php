@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Pago;
+use App\Services\ReglasEscolares;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -50,59 +51,31 @@ class SeguimientoController extends Controller
     public function horarios(Request $request) {
         $d=$request->validate(['grupo_id'=>'nullable|integer|exists:grupos,id']);
         $grupos=DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')
-            ->select('g.id','g.grado','g.nombre_grupo','c.nombre as ciclo','c.activo')
+            ->select('g.id','g.grado','g.nombre_grupo','c.nombre as ciclo','c.activo','c.fecha_inicio','c.fecha_fin')
             ->orderByDesc('c.activo')->orderByDesc('c.fecha_inicio')->orderBy('g.grado')->orderBy('g.nombre_grupo')->get();
+        foreach ($grupos as $g) $g->activo = ReglasEscolares::cicloDisponible($g);
         $conClases=$this->horariosQuery()->select('g.id')->distinct()->pluck('g.id')->map(fn($id)=>(int)$id)->all();
         $grupo=isset($d['grupo_id']) ? $grupos->firstWhere('id',(int)$d['grupo_id']) :
             ($grupos->first(fn($g)=>$g->activo && in_array((int)$g->id,$conClases,true)) ?? $grupos->first());
-        $materias=$grupo ? $this->materias()->where('gm.grupo_id',$grupo->id)->where('c.activo',true)->where('m.activa',true)->where('d.estatus','Activo')->orderBy('m.nombre')->get() : collect();
+        $materias=$grupo ? $this->materias()->where('gm.grupo_id',$grupo->id)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->where('m.activa',true)->where('d.estatus','Activo')->orderBy('m.nombre')->get() : collect();
         $horarios=$grupo ? $this->horariosQuery()->where('g.id',$grupo->id)->orderBy('h.dia')->orderBy('h.inicio')->orderBy('h.id')->get() : collect();
         $dias=self::DIAS;
-        // Intervalos reales; una clase larga ocupa varias filas si otra jornada divide ese intervalo.
-        $limites=$horarios->flatMap(fn($h)=>[substr($h->inicio,0,5),substr($h->fin,0,5)])->unique()->sort()->values()->all();
-        $filas=[]; $conflictos=false;
-        foreach ($horarios->groupBy('dia') as $clases) {
-            $finAnterior='';
-            foreach ($clases as $h) {
-                if (substr($h->inicio,0,5)<$finAnterior) $conflictos=true;
-                $finAnterior=max($finAnterior,substr($h->fin,0,5));
-            }
-        }
-        if ($conflictos) {
-            // No ocultar datos antiguos inconsistentes: mostrar cada intervalo exacto y todas sus clases.
-            $pares=$horarios->groupBy(fn($h)=>substr($h->inicio,0,5).'|'.substr($h->fin,0,5))->sortKeys();
-            foreach ($pares as $par=>$clases) {
-                [$inicio,$fin]=explode('|',$par);
-                $celdas=[];
-                foreach ($dias as $id=>$dia) $celdas[$id]=['span'=>1,'clases'=>$clases->where('dia',$id)->values()];
-                $filas[]=['inicio'=>$inicio,'fin'=>$fin,'celdas'=>$celdas];
-            }
-        } else {
-            for ($i=0;$i<count($limites)-1;$i++) {
-                $celdas=[];
-                foreach ($dias as $id=>$dia) {
-                    $h=$horarios->first(fn($h)=>(int)$h->dia===$id && substr($h->inicio,0,5)<=$limites[$i] && substr($h->fin,0,5)>$limites[$i]);
-                    if ($h && substr($h->inicio,0,5)!==$limites[$i]) continue;
-                    $span=$h ? array_search(substr($h->fin,0,5),$limites,true)-$i : 1;
-                    $celdas[$id]=['span'=>$span,'clases'=>$h?collect([$h]):collect()];
-                }
-                $filas[]=['inicio'=>$limites[$i],'fin'=>$limites[$i+1],'celdas'=>$celdas];
-            }
-        }
+        ['filas'=>$filas,'conflictos'=>$conflictos]=\App\Services\HorarioSemanal::construir($horarios,$dias);
         return $this->vista('horarios',compact('grupos','grupo','materias','horarios','dias','filas','conflictos'));
     }
     public function guardarHorario(Request $request) {
         $d=$request->validate(['grupo_materia_id'=>'required|integer|exists:grupo_materias,id','dia'=>'required|integer|between:1,5','inicio'=>'required|date_format:H:i','fin'=>'required|date_format:H:i|after:inicio','aula'=>'nullable|string|max:50']);
         try {
             DB::transaction(function() use($d) {
-                DB::table('ciclos_escolares')->where('activo',true)->orderBy('id')->lockForUpdate()->get();
+                DB::table('ciclos_escolares')->orderBy('id')->lockForUpdate()->get();
                 $prev=DB::table('grupo_materias')->find($d['grupo_materia_id']); abort_unless($prev,404);
                 $g=DB::table('grupos')->where('id',$prev->grupo_id)->lockForUpdate()->first(); abort_unless($g,404);
                 $gm=DB::table('grupo_materias')->where('id',$prev->id)->lockForUpdate()->first(); abort_unless($gm,404);
-                if (!$gm->docente_id || !DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->where('activo',true)->exists() || !DB::table('materias')->where('id',$gm->materia_id)->where('activa',true)->exists()) $this->error('grupo_materia_id','Selecciona una materia activa con docente en un ciclo activo.');
+                if (!$gm->docente_id || !DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->where('activo',true)->where('fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('fecha_fin','>','fecha_inicio')->exists() || !DB::table('materias')->where('id',$gm->materia_id)->where('activa',true)->exists()) $this->error('grupo_materia_id','Selecciona una materia activa con docente en un ciclo activo.');
                 $doc=DB::table('docentes')->where('id',$gm->docente_id)->lockForUpdate()->first();
                 if (!$doc || $doc->estatus!=='Activo') $this->error('grupo_materia_id','El docente debe estar activo.');
-                $ocupado=DB::table('horarios as h')->join('grupo_materias as gm','gm.id','=','h.grupo_materia_id')->join('grupos as g','g.id','=','gm.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('c.activo',true)->where('h.dia',$d['dia'])->where('h.inicio','<',$d['fin'].':00')->where('h.fin','>',$d['inicio'].':00')->where(function($q)use($gm,$d){$q->where('gm.grupo_id',$gm->grupo_id)->orWhere('gm.docente_id',$gm->docente_id); if (!empty($d['aula'])) $q->orWhere('h.aula',$d['aula']);})->select('h.id')->lockForUpdate()->first();
+                $cicloActual=DB::table('ciclos_escolares')->where('id',$g->ciclo_escolar_id)->first();
+                $ocupado=DB::table('horarios as h')->join('grupo_materias as gm','gm.id','=','h.grupo_materia_id')->join('grupos as g','g.id','=','gm.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->where('c.fecha_inicio','<=',$cicloActual->fecha_fin)->where('c.fecha_fin','>=',$cicloActual->fecha_inicio)->where('h.dia',$d['dia'])->where('h.inicio','<',$d['fin'].':00')->where('h.fin','>',$d['inicio'].':00')->where(function($q)use($gm,$d){$q->where('gm.grupo_id',$gm->grupo_id)->orWhere('gm.docente_id',$gm->docente_id); if (!empty($d['aula'])) $q->orWhereRaw('LOWER(TRIM(h.aula)) = ?', [mb_strtolower(trim($d['aula']), 'UTF-8')]);})->select('h.id')->lockForUpdate()->first();
                 if ($ocupado) $this->error('inicio','El grupo, el docente o el aula ya está ocupado en ese horario.');
                 $horarioId=DB::table('horarios')->insertGetId($d+['created_at'=>now(),'updated_at'=>now()]); \App\Services\Bitacora::registrar('horario.creado','horarios',$horarioId,['grupo_materia_id'=>$d['grupo_materia_id'],'dia'=>$d['dia'],'inicio'=>$d['inicio'],'fin'=>$d['fin']]);
             },3);
@@ -114,7 +87,7 @@ class SeguimientoController extends Controller
             $h=DB::table('horarios')->find($id); abort_unless($h,404);
             $gm=DB::table('grupo_materias')->find($h->grupo_materia_id); abort_unless($gm,404);
             DB::table('grupos')->where('id',$gm->grupo_id)->lockForUpdate()->first();
-            $ciclo=DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$gm->grupo_id)->value('c.activo');
+            $ciclo=DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$gm->grupo_id)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->value('c.activo');
             abort_unless($ciclo,403);
             abort_unless(DB::table('horarios')->where('id',$id)->delete(),404); \App\Services\Bitacora::registrar('horario.retirado','horarios',$id,['grupo_materia_id'=>$h->grupo_materia_id]);
         },3);
@@ -126,14 +99,14 @@ class SeguimientoController extends Controller
     }
     public function docente(Request $request) {
         $docente=$this->docenteId($request);
-        $asignaciones=$docente?$this->materias()->where('gm.docente_id',$docente)->where('c.activo',true)->where('m.activa',true)->orderBy('g.grado')->orderBy('m.nombre')->get():collect();
-        $horarios=$docente?$this->horariosQuery()->where('gm.docente_id',$docente)->where('c.activo',true)->orderBy('h.dia')->orderBy('h.inicio')->get():collect();
+        $asignaciones=$docente?$this->materias()->where('gm.docente_id',$docente)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->where('m.activa',true)->orderBy('g.grado')->orderBy('m.nombre')->get():collect();
+        $horarios=$docente?$this->horariosQuery()->where('gm.docente_id',$docente)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->orderBy('h.dia')->orderBy('h.inicio')->get():collect();
         $dias=self::DIAS;
         return $this->vista('docente',compact('docente','asignaciones','horarios','dias'));
     }
     private function asignacionDocente(Request $request,int $id) {
         $docente=$this->docenteId($request); abort_unless($docente,404);
-        $gm=$this->materias()->where('gm.id',$id)->where('gm.docente_id',$docente)->where('c.activo',true)->where('m.activa',true)->first(); abort_unless($gm,404);
+        $gm=$this->materias()->where('gm.id',$id)->where('gm.docente_id',$docente)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->where('m.activa',true)->first(); abort_unless($gm,404);
         return $gm;
     }
     public function grupoDocente(Request $request,int $id) {
@@ -152,6 +125,7 @@ class SeguimientoController extends Controller
                 $actual=DB::table('grupo_materias')->where('id',$gm->id)->lockForUpdate()->first();
                 abort_unless($actual && (int)$actual->docente_id===$this->docenteId($request),404);
                 $this->asignacionDocente($request,$gm->id);
+                if (!DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$gm->grupo_id)->where('c.fecha_inicio','<=',ReglasEscolares::hoy())->exists()) $this->error('periodo','El ciclo escolar todavía no comienza.');
                 $i=DB::table('inscripciones')->where('id',$d['inscripcion_id'])->where('grupo_id',$actual->grupo_id)->where('estatus','Activa')->lockForUpdate()->first(); abort_unless($i,404);
                 abort_unless(DB::table('alumnos')->where('id',$i->alumno_id)->where('estatus','Activo')->exists(),404);
                 $notaId=DB::table('calificaciones')->insertGetId($d+['grupo_materia_id'=>$actual->id,'created_at'=>now(),'updated_at'=>now()]);
@@ -179,9 +153,14 @@ class SeguimientoController extends Controller
         $inscripciones=$alumno?DB::table('inscripciones as i')->join('grupos as g','g.id','=','i.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('i.alumno_id',$alumno->id)->select('i.id','i.grupo_id','i.estatus','g.grado','g.nombre_grupo','c.nombre as ciclo')->orderByDesc('c.activo')->orderByDesc('c.fecha_inicio')->orderByDesc('i.id')->get():collect();
         $inscripcion=isset($d['inscripcion'])?$inscripciones->firstWhere('id',$d['inscripcion']):$inscripciones->first();
         if(isset($d['inscripcion'])) abort_unless($inscripcion,404);
-        $materias=$horarios=$calificaciones=$cargos=$pagos=$titulares=collect(); $saldo=0;
+        $materias=$horarios=$calificaciones=$cargos=$pagos=$titulares=$companeros=collect(); $saldo=0;
         if ($inscripcion) {
             $materias=$this->materias()->where('gm.grupo_id',$inscripcion->grupo_id)->orderBy('m.nombre')->get();
+            // Un alumno activo puede consultar únicamente nombres de su grupo activo actual.
+            if ($request->user()->tieneRol('alumno') && $alumno->estatus==='Activo' && $inscripcion->estatus==='Activa'
+                && DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$inscripcion->grupo_id)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->exists()) {
+                $companeros=DB::table('inscripciones as i')->join('alumnos as a','a.id','=','i.alumno_id')->where('i.grupo_id',$inscripcion->grupo_id)->where('i.estatus','Activa')->where('a.estatus','Activo')->where('a.id','<>',$alumno->id)->select('a.nombres','a.apellido_paterno','a.apellido_materno')->orderBy('a.apellido_paterno')->orderBy('a.nombres')->get();
+            }
             $horarios=$this->horariosQuery()->where('gm.grupo_id',$inscripcion->grupo_id)->orderBy('h.dia')->orderBy('h.inicio')->get();
             $titulares=DB::table('grupo_docente as gd')->join('docentes as d','d.id','=','gd.docente_id')->where('gd.grupo_id',$inscripcion->grupo_id)->where('gd.tipo_asignacion','Titular')->select('d.nombres','d.apellidos')->get();
             $calificaciones=DB::table('calificaciones as ca')->join('grupo_materias as gm','gm.id','=','ca.grupo_materia_id')->join('materias as m','m.id','=','gm.materia_id')->where('ca.inscripcion_id',$inscripcion->id)->where('gm.grupo_id',$inscripcion->grupo_id)->select('m.nombre as materia','ca.periodo','ca.calificacion','ca.observaciones')->orderBy('ca.periodo')->orderBy('m.nombre')->get();
@@ -191,7 +170,7 @@ class SeguimientoController extends Controller
             $pagos=DB::table('pagos')->where('inscripcion_id',$inscripcion->id)->orderByDesc('fecha_pago')->select('id','folio','concepto','importe','fecha_pago','estatus')->get();
         }
         $dias=self::DIAS; $esTutor=$request->user()->tieneRol('tutor');
-        return $this->vista('familia',compact('alumnos','alumno','inscripciones','inscripcion','materias','horarios','calificaciones','cargos','pagos','titulares','saldo','dias','esTutor'));
+        return $this->vista('familia',compact('alumnos','alumno','inscripciones','inscripcion','materias','horarios','calificaciones','cargos','pagos','titulares','saldo','dias','esTutor','companeros'));
     }
     public function recibo(Request $request,int $id,PagoController $controlador) {
         $pago=Pago::whereIn('inscripcion_id',$this->inscripcionesPermitidas($request)->select('id'))->findOrFail($id);

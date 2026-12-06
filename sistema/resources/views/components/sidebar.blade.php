@@ -1,5 +1,5 @@
 
-<aside class="side">
+<aside class="side" id="sa-menu-lateral">
 @php
     $usuarioMenu = auth()->user();
     $seccionesMenu = [
@@ -19,14 +19,19 @@
             ['escolar.asignaciones-materias','Materias por grupo',['administrador']],
             ['seguimiento.horarios','Horarios',['administrador']],
         ]],
+        ['Personal docente', [['docentes','Personal docente',['rh']]]],
         ['Calificaciones', [['calificaciones','Calificaciones',['administrador']]]],
         ['Finanzas', [
             ['finanzas.index','Cargos y cobros',['administrador','cajero']],
             ['finanzas.movimientos','Historial de pagos',['administrador','cajero']],
             ['finanzas.conceptos','Conceptos de cobro',['administrador']],
             ['pagos','Resumen de recaudación',['administrador','cajero']],
+            ['informes.index','Estados de cuenta',['cajero']],
         ]],
-        ['Reportes', [['reportes.index','Reportes institucionales',['administrador','direccion']]]],
+        ['Reportes', [
+            ['reportes.index','Reportes institucionales',['administrador','direccion']],
+            ['informes.index','Informes individuales',['administrador','direccion','secretaria']],
+        ]],
         ['Administración', [
             ['admin.configuracion','Configuración institucional',['administrador']],
             ['admin.bitacora','Bitácora',['administrador']],
@@ -38,7 +43,7 @@
         ['Mi expediente', [['seguimiento.alumno','Mi expediente',['alumno']]]],
         ['Mis hijos', [['tutor.index','Mis hijos',['tutor']]]],
     ];
-    $esActualMenu = fn($nombre) => request()->routeIs($nombre, $nombre.'.*') || ($nombre==='finanzas.index' && request()->routeIs('finanzas.cargos.*','finanzas.pagos.*','finanzas.exportar')) || ($nombre==='pagos' && request()->routeIs('ficha'));
+    $esActualMenu = fn($nombre) => request()->routeIs($nombre, $nombre.'.*') || ($nombre==='finanzas.index' && request()->routeIs('finanzas.cargos.*','finanzas.pagos.*','finanzas.exportar')) || ($nombre==='pagos' && request()->routeIs('ficha')) || ($nombre==='informes.index' && request()->routeIs('informes.*')) || ($nombre==='seguimiento.docente' && request()->routeIs('seguimiento.docente.*'));
 @endphp
 <div class="sa-menu-shell">
     <a class="sa-menu-brand" href="{{ route('home') }}">

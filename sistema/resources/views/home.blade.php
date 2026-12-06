@@ -39,6 +39,6 @@
             @empty<tr><td colspan="5">No hay movimientos registrados.</td></tr>@endforelse
         </tbody></table></div></section>
     @endif
-    @if($user->tieneRol('rh'))<section class="sa-surface"><h2>Personal docente</h2><p>Este panel muestra indicadores de personal. La edición de expedientes sigue reservada al administrador.</p></section>@endif
+    @if($user->tieneRol('rh'))<section class="sa-surface"><h2>Personal docente</h2><p>Consulta el directorio, registra docentes y actualiza sus datos. Las cuentas de acceso, asignaciones académicas y finanzas se administran desde sus áreas correspondientes.</p></section>@endif
 </div>
 @endsection

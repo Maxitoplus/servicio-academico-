@@ -8,7 +8,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1">
 
-    <meta name="theme-color" content="#123b50">
+    <meta name="theme-color" content="#24324A">
 
     <title>@yield('title', 'Sistema de Gestión Escolar')</title>
 
@@ -19,6 +19,7 @@
     ])
 
     @include('components.identidad-visual')
+    @include('components.pulido-visual')
 </head>
 
 <body>
@@ -38,6 +39,7 @@
             {{-- Barra superior --}}
             <header class="top">
 
+                <button type="button" id="sa-menu-toggle" class="btn s sa-menu-toggle" aria-controls="sa-menu-lateral" aria-expanded="false">Menú</button>
                 <div class="top-heading">
                     <strong>{{ app(\App\Services\ConfiguracionEscolar::class)->datos()->nombre }}</strong>
                     <small>Sistema de Gestión Escolar</small>
@@ -45,6 +47,13 @@
 
                 <div class="top-actions">
 
+                    <details class="sa-preferencias">
+                        <summary>Texto</summary>
+                        <div class="sa-preferencias-panel">
+                            <label for="sa-texto">Tamaño de texto</label>
+                            <select id="sa-texto"><option value="normal">Normal</option><option value="grande">Grande</option><option value="extra">Extra grande</option></select>
+                        </div>
+                    </details>
                     <span class="top-username">
                         {{ (auth()->user()?->name ?? 'Invitado') }}
                     </span>
@@ -74,8 +83,11 @@
     </div>
 
     {{-- Scripts adicionales de cada vista --}}
+    @include('components.acciones-seguras')
     @include('components.confirmacion-modal')
+    @include('components.pulido-script')
     @stack('scripts')
+    @include('components.seleccion-escolar')
 
 </body>
 </html>

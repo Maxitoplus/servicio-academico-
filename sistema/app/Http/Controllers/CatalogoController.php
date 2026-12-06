@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ReglasEscolares;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -23,7 +24,7 @@ class CatalogoController extends Controller
                 'ciclo_escolar_id' => ['Ciclo escolar', 'select', DB::table('ciclos_escolares')->orderByDesc('fecha_inicio')->pluck('nombre', 'id')->all()],
                 'grado' => ['Grado', 'number', 6],
                 'nombre_grupo' => ['Nombre del grupo', 'text', 10],
-                'capacidad' => ['Capacidad (opcional)', 'number', 65535, true],
+                'capacidad' => ['Capacidad (máximo 45)', 'number', ReglasEscolares::CAPACIDAD_MAXIMA, true],
             ], ['nombre_grupo']],
             'docentes' => ['docentes', 'Docentes', [
                 'numero_empleado' => ['Número de empleado', 'text', 20],
@@ -51,9 +52,13 @@ class CatalogoController extends Controller
         $filtros = $request->validate([
             'buscar' => 'nullable|string|max:120',
             'editar' => 'nullable|integer|min:1',
+            'estatus' => ['nullable', Rule::in(['Activo','Inactivo'])],
         ]);
 
         $query = DB::table($tabla);
+        if ($catalogo === 'docentes' && filled($filtros['estatus'] ?? null)) {
+            $query->where('estatus', $filtros['estatus']);
+        }
         if (filled($filtros['buscar'] ?? null)) {
             $buscar = $filtros['buscar'];
             $query->where(function ($q) use ($buscables, $buscar) {
@@ -69,7 +74,8 @@ class CatalogoController extends Controller
             : null;
         abort_if(isset($filtros['editar']) && !$edicion, 404);
 
-        return view('catalogos.index', compact('catalogo', 'titulo', 'campos', 'registros', 'edicion'));
+        $ciclosDisponibles = $catalogo === 'grupos' ? DB::table('ciclos_escolares')->where('activo',true)->where('fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('fecha_fin','>','fecha_inicio')->pluck('id')->map(fn($id)=>(int)$id)->all() : [];
+        return view('catalogos.index', compact('catalogo', 'titulo', 'campos', 'registros', 'edicion', 'ciclosDisponibles'));
     }
 
     private function reglas(Request $request, string $catalogo, ?int $id = null): array
@@ -93,7 +99,7 @@ class CatalogoController extends Controller
                     $unico('grupos', 'nombre_grupo')->where(fn ($q) => $q
                         ->where('ciclo_escolar_id', (int) $request->input('ciclo_escolar_id'))
                         ->where('grado', (int) $request->input('grado')))],
-                'capacidad' => ['nullable', 'integer', 'between:1,65535'],
+                'capacidad' => ['nullable', 'integer', 'between:1,'.ReglasEscolares::CAPACIDAD_MAXIMA],
             ],
             'docentes' => [
                 'numero_empleado' => ['required', 'string', 'max:20', $unico('docentes', 'numero_empleado')],
@@ -117,8 +123,16 @@ class CatalogoController extends Controller
         $catalogo = $request->route('catalogo');
         [$tabla] = $this->definicion($catalogo);
         $datos = $request->validate($this->reglas($request, $catalogo));
+        if ($catalogo === 'grupos') $datos['capacidad'] = $datos['capacidad'] ?? ReglasEscolares::CAPACIDAD_MAXIMA;
         try {
-            DB::transaction(function() use($tabla,$datos) { $id=DB::table($tabla)->insertGetId($datos + ['created_at' => now(), 'updated_at' => now()]); \App\Services\Bitacora::registrar('catalogo.creado',$tabla,$id); });
+            DB::transaction(function () use ($catalogo, $tabla, $datos) {
+                if ($catalogo === 'ciclos') ReglasEscolares::validarCiclo($datos);
+                if ($catalogo === 'grupos' && !ReglasEscolares::cicloDisponible(DB::table('ciclos_escolares')->where('id', $datos['ciclo_escolar_id'])->lockForUpdate()->first())) {
+                    throw ValidationException::withMessages(['ciclo_escolar_id' => 'Selecciona un ciclo habilitado que no esté vencido.']);
+                }
+                $id = DB::table($tabla)->insertGetId($datos + ['created_at' => now(), 'updated_at' => now()]);
+                \App\Services\Bitacora::registrar('catalogo.creado', $tabla, $id);
+            }, 3);
         } catch (UniqueConstraintViolationException $e) {
             throw ValidationException::withMessages(['registro' => 'Ya existe un registro con esos datos.']);
         }
@@ -132,13 +146,27 @@ class CatalogoController extends Controller
         $id = (int) $request->route('id');
         abort_unless(DB::table($tabla)->where('id', $id)->exists(), 404);
         $datos = $request->validate($this->reglas($request, $catalogo, $id));
+        if ($catalogo === 'grupos') $datos['capacidad'] = $datos['capacidad'] ?? ReglasEscolares::CAPACIDAD_MAXIMA;
 
         try {
-            DB::transaction(function () use ($catalogo, $tabla, $id, $datos) {
+            DB::transaction(function () use ($catalogo, $tabla, $id, $datos, $request) {
+                // Igual orden que el registro de horarios para serializar cambios de ciclos.
+                if ($catalogo === 'ciclos') DB::table('ciclos_escolares')->orderBy('id')->lockForUpdate()->get();
                 $actual = DB::table($tabla)->where('id', $id)->lockForUpdate()->first();
                 abort_unless($actual, 404);
+                if ($catalogo === 'ciclos') ReglasEscolares::validarCiclo($datos, $actual);
 
+                if ($catalogo === 'docentes' && $actual->estatus === 'Activo' && $datos['estatus'] === 'Inactivo') {
+                    foreach (['grupo_materias','grupo_docente'] as $asignaciones) {
+                        if (DB::table($asignaciones.' as a')->join('grupos as g','g.id','=','a.grupo_id')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('a.docente_id',$id)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->exists()) {
+                            throw ValidationException::withMessages(['estatus'=>'El docente conserva asignaciones en un ciclo activo. Revisa las asignaciones antes de inactivarlo.']);
+                        }
+                    }
+                }
                 if ($catalogo === 'grupos') {
+                    if ((int) $actual->ciclo_escolar_id !== (int) $datos['ciclo_escolar_id'] && !ReglasEscolares::cicloDisponible(DB::table('ciclos_escolares')->where('id', $datos['ciclo_escolar_id'])->lockForUpdate()->first())) {
+                        throw ValidationException::withMessages(['ciclo_escolar_id' => 'Selecciona un ciclo habilitado que no esté vencido.']);
+                    }
                     $tieneHistorial = DB::table('inscripciones')->where('grupo_id', $id)->exists()
                         || DB::table('grupo_materias')->where('grupo_id', $id)->exists()
                         || DB::table('grupo_docente')->where('grupo_id', $id)->exists();
@@ -147,13 +175,13 @@ class CatalogoController extends Controller
                         throw ValidationException::withMessages(['grupo' => 'No se puede cambiar el ciclo o grado de un grupo con historial.']);
                     }
                     $ocupados = DB::table('inscripciones')->where('grupo_id', $id)->where('estatus', 'Activa')->count();
-                    if (isset($datos['capacidad']) && (int) $datos['capacidad'] < $ocupados) {
+                    if ((int) $datos['capacidad'] < $ocupados) {
                         throw ValidationException::withMessages(['capacidad' => 'La capacidad no puede ser menor a las inscripciones activas.']);
                     }
                 }
 
                 DB::table($tabla)->where('id', $id)->update($datos + ['updated_at' => now()]); \App\Services\Bitacora::registrar('catalogo.actualizado',$tabla,$id);
-            });
+            }, 3);
         } catch (UniqueConstraintViolationException $e) {
             throw ValidationException::withMessages(['registro' => 'Ya existe un registro con esos datos.']);
         }

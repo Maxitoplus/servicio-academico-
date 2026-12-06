@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Alumno;
 use App\Models\Grupo;
 use App\Models\CicloEscolar;
+use App\Services\ReglasEscolares;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
@@ -160,7 +161,7 @@ class AlumnoController extends Controller
 
         // Paginacion real de 10 registros
         $alumnos = $query->with([
-            'inscripciones' => fn($q) => $q->where('estatus','Activa')->whereHas('grupo',fn($g)=>$g->whereIn('ciclo_escolar_id',CicloEscolar::query()->where('activo',true)->select('id')))->orderByDesc('fecha_inscripcion')->orderByDesc('id')->with('grupo'),
+            'inscripciones' => fn($q) => $q->where('estatus','Activa')->whereHas('grupo',fn($g)=>$g->whereIn('ciclo_escolar_id',CicloEscolar::query()->where('activo',true)->where('fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('fecha_fin','>','fecha_inicio')->select('id')))->orderByDesc('fecha_inscripcion')->orderByDesc('id')->with('grupo'),
             'tutores' => fn($q) => $q->where('alumno_tutor.es_principal',true),
         ])
             ->orderBy('apellido_paterno')

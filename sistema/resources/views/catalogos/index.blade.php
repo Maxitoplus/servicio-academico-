@@ -2,7 +2,7 @@
 @section('title', $titulo)
 @section('content')
 <div class="head">
-    <div><h1>{{ $titulo }}</h1><p class="sub">Administración de catálogos escolares</p></div>
+    <div><h1>{{ $catalogo==='docentes'?'Personal docente':$titulo }}</h1><p class="sub">{{ $catalogo==='docentes'?'Registro y actualización del personal escolar.':'Administración de catálogos escolares' }}</p></div>
     <a class="btn s" href="{{ route('home') }}">Inicio</a>
 </div>
 @if(session('exito'))
@@ -16,27 +16,33 @@
 <section class="card cat-panel">
     <details class="sa-form-toggle" @if($edicion || $errors->any() || $registros->total() === 0) open @endif>
     <summary>{{ $edicion ? 'Editar registro' : 'Nuevo registro' }}</summary>
-    <form method="POST" action="{{ $edicion ? route($catalogo.'.update', $edicion->id) : route($catalogo.'.store') }}">
+    <form method="POST" @if($catalogo==='ciclos') data-sa-ciclo data-hoy="{{ \App\Services\ReglasEscolares::hoy() }}" data-inicio-original="{{ $edicion->fecha_inicio ?? '' }}" data-fin-original="{{ $edicion->fecha_fin ?? '' }}" @endif action="{{ $edicion ? route($catalogo.'.update', $edicion->id) : route($catalogo.'.store') }}">
         @csrf
         @if($edicion) @method('PUT') @endif
         <div class="cat-grid">
             @foreach($campos as $clave => $campo)
-                @php($valor = old($clave, $edicion->{$clave} ?? ($clave === 'activo' || $clave === 'activa' ? 1 : ($clave === 'estatus' ? 'Activo' : ''))))
+                @php($valor = old($clave, $edicion->{$clave} ?? ($clave === 'activo' || $clave === 'activa' ? 1 : ($clave === 'estatus' ? 'Activo' : ($clave === 'capacidad' ? 45 : '')))))
                 <div class="cat-field">
                     <label for="cat-{{ $clave }}">{{ $campo[0] }}</label>
                     @if($campo[1] === 'select')
                         <select id="cat-{{ $clave }}" name="{{ $clave }}" required>
                             <option value="">Seleccionar</option>
                             @foreach($campo[2] as $k => $nombre)
-                                <option value="{{ $k }}" @selected((string)$valor === (string)$k)>{{ $nombre }}</option>
+                                @if($clave!=='ciclo_escolar_id' || in_array((int)$k,$ciclosDisponibles,true) || ($edicion && (int)$edicion->ciclo_escolar_id===(int)$k))
+                                    <option value="{{ $k }}" @selected((string)$valor === (string)$k)>{{ $nombre }}</option>
+                                @endif
                             @endforeach
                         </select>
                     @else
                         <input id="cat-{{ $clave }}" name="{{ $clave }}" type="{{ $campo[1] }}" value="{{ $valor }}"
                             @if(in_array($campo[1], ['text','email'])) maxlength="{{ $campo[2] }}" @endif
                             @if($campo[1] === 'number') min="1" max="{{ $campo[2] }}" step="1" @endif
+                            @if($catalogo==='ciclos' && $campo[1]==='date' && (!$edicion || $edicion->{$clave} >= \App\Services\ReglasEscolares::hoy())) min="{{ \App\Services\ReglasEscolares::hoy() }}" @endif
                             @if(!($campo[3] ?? false)) required @endif>
                     @endif
+                    @if($clave==='capacidad')<small class="sa-prose">De 1 a 45 alumnos. Si se deja vacío se aplica 45.</small>@endif
+                    @if($catalogo==='ciclos' && $clave==='fecha_inicio')<small class="sa-prose">Los nuevos ciclos comienzan hoy o después. Se conserva la fecha de inicio histórica.</small>@endif
+                    @if($catalogo==='ciclos' && $clave==='fecha_fin')<small class="sa-prose">Debe ser posterior al inicio. Un ciclo vencido no puede permanecer habilitado.</small>@endif
                 </div>
             @endforeach
         </div>
@@ -47,8 +53,11 @@
 </section>
 <section class="card cat-panel">
     <form method="GET" action="{{ route($catalogo) }}" class="cat-search">
-        <label for="cat-buscar">Buscar registro</label>
+        <label for="cat-buscar">{{ $catalogo==='docentes'?'Nombre, correo o número de empleado':'Buscar registro' }}</label>
         <input id="cat-buscar" name="buscar" value="{{ request('buscar') }}" maxlength="120">
+        @if($catalogo==='docentes')
+            <label for="cat-estatus">Estado</label><select id="cat-estatus" name="estatus"><option value="">Todos</option><option value="Activo" @selected(request('estatus')==='Activo')>Activo</option><option value="Inactivo" @selected(request('estatus')==='Inactivo')>Inactivo</option></select>
+        @endif
         <button class="btn p" type="submit">Buscar</button>
         <a class="btn s" href="{{ route($catalogo) }}">Limpiar</a>
     </form>
@@ -61,7 +70,15 @@
             @forelse($registros as $registro)
                 <tr>
                     @foreach($campos as $clave => $campo)
-                        <td>{{ $campo[1] === 'select' ? ($campo[2][$registro->{$clave}] ?? 'Sin asignar') : ($registro->{$clave} ?? '—') }}</td>
+                        <td>
+                            @if($catalogo==='ciclos' && $clave==='activo' && $registro->fecha_fin < \App\Services\ReglasEscolares::hoy())
+                                <span class="sa-status-inactive">{{ $registro->activo ? 'Vencido (marcado activo)' : 'Vencido · Inactivo' }}</span>
+                            @elseif($clave==='capacidad' && ($registro->capacidad===null || $registro->capacidad>45))
+                                45 <small class="sa-prose">(límite aplicado; revisar registro anterior)</small>
+                            @else
+                                {{ $campo[1] === 'select' ? ($campo[2][$registro->{$clave}] ?? 'Sin asignar') : ($registro->{$clave} ?? '—') }}
+                            @endif
+                        </td>
                     @endforeach
                     <td><a class="btn s" href="{{ route($catalogo, ['editar' => $registro->id]) }}">Editar</a></td>
                 </tr>

@@ -5,7 +5,12 @@
 <div class="sa-organizacion">
     <div class="sa-page-heading sa-print-hide">
         <div><h1>Informe individual</h1><p class="sub">Consulta y descarga la información de esta inscripción.</p></div>
-        <div class="sa-actions"><a class="btn s" href="{{ route('informes.index',['tipo'=>$tipo]) }}">Volver a informes</a><button type="button" class="btn s" onclick="window.print()">Imprimir</button><a class="btn p" href="{{ route('informes.ver',[$inscripcion->id,$tipo,'pdf'=>1]) }}">Descargar PDF</a></div>
+        <div class="sa-actions">@if(auth()->user()->tieneRol('alumno','tutor'))
+            <a class="btn s" href="{{ route(auth()->user()->tieneRol('alumno')?'seguimiento.alumno':'tutor.index',['alumno'=>$inscripcion->alumno_id,'inscripcion'=>$inscripcion->id]) }}#portal-{{ ['academico'=>'calificaciones','materias'=>'materias','cuenta'=>'finanzas'][$tipo] }}">Volver al expediente</a>
+        @else
+            <a class="btn s" href="{{ route('informes.index',['tipo'=>$tipo]) }}">Volver a informes</a>
+        @endif
+        <button type="button" class="btn s" onclick="window.print()">Imprimir</button><a class="btn p" href="{{ route('informes.ver',[$inscripcion->id,$tipo,'pdf'=>1]) }}">Descargar PDF</a></div>
     </div>
     <section class="card sa-print-hide">
         <h2>{{ $inscripcion->nombres }} {{ $inscripcion->apellido_paterno }} {{ $inscripcion->apellido_materno }}</h2>

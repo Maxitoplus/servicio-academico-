@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Calificacion;
 use App\Models\Inscripcion;
 use App\Models\GrupoMateria;
+use App\Services\ReglasEscolares;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -95,11 +96,12 @@ class CalificacionController extends Controller
                 'a.matricula',
                 'a.nombres',
                 'a.apellido_paterno',
+                'a.apellido_materno',
                 'g.grado',
                 'g.nombre_grupo',
                 'c.nombre as ciclo'
             )
-            ->where('i.estatus','Activa')->where('a.estatus','Activo')->where('c.activo',true)
+            ->where('i.estatus','Activa')->where('a.estatus','Activo')->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->where('c.fecha_inicio','<=',ReglasEscolares::hoy())
             ->orderBy('a.matricula')
             ->get();
 
@@ -115,7 +117,7 @@ class CalificacionController extends Controller
                 'g.nombre_grupo',
                 'c.nombre as ciclo'
             )
-            ->where('m.activa',true)->where('c.activo',true)
+            ->where('m.activa',true)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->where('c.fecha_inicio','<=',ReglasEscolares::hoy())
             ->orderBy('m.nombre')
             ->get();
 
@@ -189,7 +191,7 @@ class CalificacionController extends Controller
             DB::transaction(function() use($datos) {
                 $i=DB::table('inscripciones')->where('id',$datos['inscripcion_id'])->lockForUpdate()->first();
                 $gm=DB::table('grupo_materias')->where('id',$datos['grupo_materia_id'])->lockForUpdate()->first();
-                if (!$i || !$gm || $i->estatus!=='Activa' || (int)$i->grupo_id!==(int)$gm->grupo_id || !DB::table('alumnos')->where('id',$i->alumno_id)->where('estatus','Activo')->exists() || !DB::table('materias')->where('id',$gm->materia_id)->where('activa',true)->exists() || !DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$i->grupo_id)->where('c.activo',true)->exists()) {
+                if (!$i || !$gm || $i->estatus!=='Activa' || (int)$i->grupo_id!==(int)$gm->grupo_id || !DB::table('alumnos')->where('id',$i->alumno_id)->where('estatus','Activo')->exists() || !DB::table('materias')->where('id',$gm->materia_id)->where('activa',true)->exists() || !DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$i->grupo_id)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->where('c.fecha_inicio','<=',ReglasEscolares::hoy())->exists()) {
                     throw ValidationException::withMessages(['inscripcion_id'=>'La inscripción, alumno, materia y ciclo deben estar activos y pertenecer al mismo grupo.']);
                 }
                 $nota=Calificacion::create($datos);
@@ -215,14 +217,14 @@ class CalificacionController extends Controller
             ->join('grupos as g','g.id','=','i.grupo_id')
             ->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')
             ->whereColumn('gm.grupo_id','i.grupo_id')->where('n.id',$id)
-            ->select('n.*','a.matricula','a.nombres','a.apellido_paterno','a.apellido_materno','m.nombre as materia','g.grado','g.nombre_grupo','c.nombre as ciclo','c.activo as ciclo_activo','i.estatus as inscripcion_estado','a.estatus as alumno_estado','m.activa as materia_activa')->first();
+            ->select('n.*','a.matricula','a.nombres','a.apellido_paterno','a.apellido_materno','m.nombre as materia','g.grado','g.nombre_grupo','c.nombre as ciclo','c.activo as ciclo_activo','c.fecha_inicio as ciclo_inicio','c.fecha_fin as ciclo_fin','i.estatus as inscripcion_estado','a.estatus as alumno_estado','m.activa as materia_activa')->first();
     }
 
     public function edit(int $id)
     {
         $nota=$this->contextoCorreccion($id);
         abort_unless($nota,404);
-        $editable=$nota->ciclo_activo && $nota->materia_activa && $nota->inscripcion_estado==='Activa' && $nota->alumno_estado==='Activo';
+        $editable=$nota->ciclo_activo && $nota->ciclo_inicio<=ReglasEscolares::hoy() && $nota->ciclo_fin>=ReglasEscolares::hoy() && $nota->materia_activa && $nota->inscripcion_estado==='Activa' && $nota->alumno_estado==='Activo';
         return response()->view('calificaciones-editar',compact('nota','editable'))->header('Cache-Control','private, no-store');
     }
 
@@ -245,7 +247,7 @@ class CalificacionController extends Controller
             if (!$i || !$gm || (int)$i->grupo_id!==(int)$gm->grupo_id || $i->estatus!=='Activa'
                 || !DB::table('alumnos')->where('id',$i->alumno_id)->where('estatus','Activo')->exists()
                 || !DB::table('materias')->where('id',$gm->materia_id)->where('activa',true)->exists()
-                || !DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$i->grupo_id)->where('c.activo',true)->exists()) {
+                || !DB::table('grupos as g')->join('ciclos_escolares as c','c.id','=','g.ciclo_escolar_id')->where('g.id',$i->grupo_id)->where('c.activo',true)->where('c.fecha_fin','>=',ReglasEscolares::hoy())->whereColumn('c.fecha_fin','>','c.fecha_inicio')->where('c.fecha_inicio','<=',ReglasEscolares::hoy())->exists()) {
                 throw ValidationException::withMessages(['calificacion'=>'Solo se corrigen notas de inscripciones, alumnos, materias y ciclos activos.']);
             }
             $anterior=$nota->calificacion;

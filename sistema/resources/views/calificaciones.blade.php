@@ -41,14 +41,14 @@
             <div class="calif-campo">
                 <label for="inscripcion_id">Alumno e inscripcion</label>
 
-                <select name="inscripcion_id" id="inscripcion_id" required>
+                <select name="inscripcion_id" id="inscripcion_id" data-sa-grupo-origen required>
                     <option value="">Selecciona un alumno</option>
 
                     @foreach($inscripciones as $i)
-                        <option value="{{ $i->id }}"
+                        <option value="{{ $i->id }}" data-grupo="{{ $i->grupo_id }}"
                             @selected(old('inscripcion_id') == $i->id)>
                             {{ $i->matricula }} -
-                            {{ $i->nombres }} {{ $i->apellido_paterno }}
+                            {{ $i->nombres }} {{ $i->apellido_paterno }} {{ $i->apellido_materno }}
                             ({{ $i->grado }}{{ $i->nombre_grupo }},
                             {{ $i->ciclo }})
                         </option>
@@ -63,7 +63,7 @@
                     <option value="">Selecciona una materia</option>
 
                     @foreach($materias as $m)
-                        <option value="{{ $m->id }}"
+                        <option value="{{ $m->id }}" data-grupo="{{ $m->grupo_id }}"
                             @selected(old('grupo_materia_id') == $m->id)>
                             {{ $m->nombre }}
                             ({{ $m->grado }}{{ $m->nombre_grupo }},

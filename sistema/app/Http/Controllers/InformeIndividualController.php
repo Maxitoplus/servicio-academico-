@@ -16,7 +16,7 @@ class InformeIndividualController extends Controller
         if ($u->rol==='alumno') $q->where('a.user_id',$u->id);
         elseif ($u->rol==='tutor') $q->whereExists(fn($x)=>$x->selectRaw('1')->from('alumno_tutor as at')->join('tutores as t','t.id','=','at.tutor_id')->whereColumn('at.alumno_id','a.id')->where('t.user_id',$u->id));
         else abort_unless(in_array($u->rol,['administrador','direccion','secretaria','cajero'],true),403);
-        return $q->select('i.id','i.grupo_id','i.estatus','a.matricula','a.nombres','a.apellido_paterno','a.apellido_materno','g.grado','g.nombre_grupo','c.nombre as ciclo');
+        return $q->select('i.id','i.grupo_id','i.estatus','a.id as alumno_id','a.matricula','a.nombres','a.apellido_paterno','a.apellido_materno','g.grado','g.nombre_grupo','c.nombre as ciclo');
     }
 
     private function permitir(Request $request,string $tipo): void
@@ -40,6 +40,12 @@ class InformeIndividualController extends Controller
         $d=$request->validate(['buscar'=>'nullable|string|max:120','ciclo'=>'nullable|integer|exists:ciclos_escolares,id','tipo'=>['nullable',Rule::in(['academico','materias','cuenta'])],'pendientes'=>'nullable|boolean']);
         $tipo=$d['tipo']??($request->user()->rol==='cajero'?'cuenta':'academico');
         $this->permitir($request,$tipo);
+        // Los familiares consultan su propio portal, no el buscador institucional.
+        if ($request->user()->tieneRol('alumno','tutor')) {
+            $ruta=$request->user()->tieneRol('alumno')?'seguimiento.alumno':'tutor.index';
+            $panel=match($tipo){'academico'=>'calificaciones','materias'=>'materias','cuenta'=>'finanzas'};
+            return redirect()->to(route($ruta).'#portal-'.$panel);
+        }
         $pendientes=($d['pendientes']??false) && $tipo==='cuenta';
         $q=$this->inscripciones($request);
         if (!empty($d['buscar'])) { $b='%'.$d['buscar'].'%'; $q->where(fn($x)=>$x->where('a.matricula','like',$b)->orWhere('a.nombres','like',$b)->orWhere('a.apellido_paterno','like',$b)->orWhere('a.apellido_materno','like',$b)); }
