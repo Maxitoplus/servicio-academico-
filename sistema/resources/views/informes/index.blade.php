@@ -5,7 +5,7 @@
 @php
     $rol=auth()->user()->rol;
     $tipos=[];
-    if ($rol!=='cajero') $tipos+=['academico'=>'Informe académico','materias'=>'Mapa de materias'];
+    if ($rol!=='cajero') $tipos+=['academico'=>'Calificaciones','materias'=>'Materias asignadas'];
     if ($rol!=='secretaria') $tipos+=['cuenta'=>'Estado de cuenta'];
 @endphp
 <div class="sa-organizacion">

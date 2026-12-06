@@ -12,7 +12,7 @@
         <div class="so-summary"><div><small>Matrícula</small><strong>{{ $inscripcion->matricula }}</strong></div><div><small>Grupo</small><strong>{{ $inscripcion->grado }}° {{ $inscripcion->nombre_grupo }}</strong></div><div><small>Ciclo escolar</small><strong>{{ $inscripcion->ciclo }}</strong></div><div><small>Estado</small><strong>{{ $inscripcion->estatus }}</strong></div></div>
     </section>
     <nav class="so-tabs sa-print-hide" aria-label="Informes de esta inscripción">
-        @foreach(['academico'=>'Informe académico','materias'=>'Mapa de materias','cuenta'=>'Estado de cuenta'] as $clave=>$titulo)
+        @foreach(['academico'=>'Calificaciones','materias'=>'Materias asignadas','cuenta'=>'Estado de cuenta'] as $clave=>$titulo)
             @if(($clave==='cuenta' && auth()->user()->rol!=='secretaria') || ($clave!=='cuenta' && auth()->user()->rol!=='cajero'))
                 <a class="so-tab" @if($tipo===$clave) aria-current="page" @endif href="{{ route('informes.ver',[$inscripcion->id,$clave]) }}">{{ $titulo }}</a>
             @endif

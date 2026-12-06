@@ -135,6 +135,8 @@ Route::middleware([
     Route::post('/calificaciones', [\App\Http\Controllers\CalificacionController::class, 'store'])
         ->middleware(RoleMiddleware::class.':administrador')
         ->name('calificaciones.store');
+    Route::get('/calificaciones/{id}/editar', [\App\Http\Controllers\CalificacionController::class,'edit'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('calificaciones.edit');
+    Route::put('/calificaciones/{id}', [\App\Http\Controllers\CalificacionController::class,'update'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('calificaciones.update');
 
     // Catalogos escolares: se conservan auth, usuario activo y 2FA.
     Route::get('/ciclos', [\App\Http\Controllers\CatalogoController::class, 'index'])
@@ -169,6 +171,8 @@ Route::middleware([
     Route::put('/usuarios/{usuario}', [\App\Http\Controllers\UsuarioController::class, 'update'])->middleware([RoleMiddleware::class.':administrador','password.confirm'])->name('escolar.usuarios.update');
 
     Route::patch('/usuarios/{id}/estado', [\App\Http\Controllers\ControlEscolarController::class, 'estadoUsuario'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador')->name('escolar.usuarios.estado');
+    Route::get('/tutores/{id}/editar', [\App\Http\Controllers\ControlEscolarController::class,'editarTutor'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.tutores.edit');
+    Route::put('/tutores/{id}', [\App\Http\Controllers\ControlEscolarController::class,'actualizarTutor'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.tutores.update');
     Route::patch('/tutores/{id}/cuenta', [\App\Http\Controllers\ControlEscolarController::class, 'cuentaTutor'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.tutores.cuenta');
     Route::patch('/inscripciones/{id}/baja', [\App\Http\Controllers\ControlEscolarController::class, 'bajaInscripcion'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.inscripciones.baja');
     Route::delete('/vinculos/{id}', [\App\Http\Controllers\ControlEscolarController::class, 'desvincular'])->whereNumber('id')->middleware(RoleMiddleware::class.':administrador,secretaria')->name('escolar.vinculos.destroy');

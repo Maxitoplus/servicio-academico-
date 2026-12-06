@@ -77,7 +77,9 @@
                 @if($modo==='usuarios')
                     <td><div class="sa-actions sa-user-actions">@if($r->id!=auth()->id() && $r->rol!=='administrador')<a class="btn s" href="{{ route('escolar.usuarios.edit',$r->id) }}">Editar</a><form method="POST" action="{{ route('escolar.usuarios.estado',$r->id) }}" onsubmit="return confirm('¿Cambiar el estado de esta cuenta?')">@csrf @method('PATCH')<input type="hidden" name="activo" value="{{ $r->activo ? 0 : 1 }}"><button class="btn s">{{ $r->activo ? 'Desactivar' : 'Activar' }}</button></form>@else <span class="sa-prose">Cuenta protegida</span> @endif</div></td>
                 @elseif($modo==='tutores')
-                    <td>@if(!$r->cuenta && $o['cuentasTutor'])<form method="POST" action="{{ route('escolar.tutores.cuenta',$r->id) }}" class="ce-field">@csrf @method('PATCH')<select name="user_id" required aria-label="Cuenta de tutor"><option value="">Cuenta de acceso</option>@foreach($o['cuentasTutor'] as $id=>$email)<option value="{{ $id }}">{{ $email }}</option>@endforeach</select><button class="btn s">Vincular cuenta</button></form>@else — @endif</td>
+                    <td><div class="sa-actions"><a class="btn s" href="{{ route('escolar.tutores.edit',$r->id) }}">Editar</a></div>
+                    @if(!$r->cuenta && $o['cuentasTutor'])<form method="POST" action="{{ route('escolar.tutores.cuenta',$r->id) }}" class="ce-field">@csrf @method('PATCH')<select name="user_id" required aria-label="Cuenta de tutor"><option value="">Cuenta de acceso</option>@foreach($o['cuentasTutor'] as $id=>$email)<option value="{{ $id }}">{{ $email }}</option>@endforeach</select><button class="btn s">Vincular cuenta</button></form>
+                    @endif</td>
                 @elseif($modo==='vinculos')
                     <td><form method="POST" action="{{ route('escolar.vinculos.destroy',$r->id) }}" onsubmit="return confirm('¿Retirar el acceso de este tutor al alumno?')">@csrf @method('DELETE')<button class="btn s">Desvincular</button></form></td>
                 @elseif($modo==='inscripciones')

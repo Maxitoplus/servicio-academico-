@@ -29,7 +29,8 @@
 
 <section class="card calif-panel">
 
-    <h2>Registrar calificacion</h2>
+    <details class="sa-details" @if($errors->any() && old('inscripcion_id')) open @endif>
+    <summary>Registrar calificación</summary>
 
     <form method="POST" action="{{ route('calificaciones.store') }}">
 
@@ -112,6 +113,7 @@
         </button>
 
     </form>
+    </details>
 
 </section>
 
@@ -190,6 +192,7 @@
                 <th>Periodo</th>
                 <th>Calificacion</th>
                 <th>Observaciones</th>
+                <th>Acción</th>
             </tr>
         </thead>
 
@@ -213,12 +216,13 @@
                     <td>{{ $c->periodo }}</td>
                     <td><strong>{{ $c->calificacion }}</strong></td>
                     <td>{{ $c->observaciones ?? '-' }}</td>
+                    <td><a class="btn s" href="{{ route('calificaciones.edit',$c->id) }}">Revisar nota</a></td>
                 </tr>
 
             @empty
 
                 <tr>
-                    <td colspan="9" style="text-align:center;">
+                    <td colspan="10" style="text-align:center;">
                         No existen calificaciones para mostrar.
                     </td>
                 </tr>

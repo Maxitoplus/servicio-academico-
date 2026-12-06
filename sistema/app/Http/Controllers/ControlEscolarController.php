@@ -170,6 +170,36 @@ class ControlEscolarController extends Controller
         return redirect()->route('escolar.usuarios')->with('exito','Estado actualizado.');
     }
 
+    public function editarTutor(int $id)
+    {
+        $tutor=DB::table('tutores')->where('id',$id)->first();
+        abort_unless($tutor,404);
+        return response()->view('control-escolar.editar-tutor',compact('tutor'))->header('Cache-Control','private, no-store');
+    }
+
+    public function actualizarTutor(Request $request, int $id)
+    {
+        $d=$request->validate([
+            'nombres'=>'required|string|max:100',
+            'apellido_paterno'=>'required|string|max:60',
+            'apellido_materno'=>'nullable|string|max:60',
+            'telefono'=>'nullable|digits:10',
+            'email'=>'nullable|email|max:150',
+            'user_id'=>'prohibited',
+        ]);
+        unset($d['user_id']); // Incluso un valor vacío nunca modifica el vínculo.
+        DB::transaction(function() use($id,$d) {
+            $t=DB::table('tutores')->where('id',$id)->lockForUpdate()->first();
+            abort_unless($t,404);
+            $cambios=array_filter($d,fn($valor,$campo)=>$t->{$campo}!==$valor,ARRAY_FILTER_USE_BOTH);
+            if ($cambios) {
+                DB::table('tutores')->where('id',$id)->update($cambios+['updated_at'=>now()]);
+                \App\Services\Bitacora::registrar('tutor.actualizado','tutores',$id,['campos'=>array_keys($cambios)]);
+            }
+        },3);
+        return redirect()->route('escolar.tutores')->with('exito','Datos del tutor actualizados.');
+    }
+
     public function cuentaTutor(Request $request, int $id)
     {
         $d=$request->validate(['user_id'=>['required','integer',Rule::exists('users','id')->where('rol','tutor')->where('activo',true),'unique:tutores,user_id']]);

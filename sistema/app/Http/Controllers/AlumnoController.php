@@ -259,7 +259,7 @@ class AlumnoController extends Controller
             'nombres' => 'required|string|max:100',
             'apellido_paterno' => 'required|string|max:60',
             'apellido_materno' => 'nullable|string|max:60',
-            'fecha_nacimiento' => ['nullable','date_format:Y-m-d','before_or_equal:'.now('America/Monterrey')->toDateString()],
+            'fecha_nacimiento' => [(!$alumno || $alumno->fecha_nacimiento) ? 'required' : 'nullable','date_format:Y-m-d','before_or_equal:'.now('America/Monterrey')->toDateString()],
             'estatus' => $alumno ? 'required|in:Activo,Baja,Egresado' : 'prohibited',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
             'documento' => 'nullable|file|mimes:pdf|max:5120',

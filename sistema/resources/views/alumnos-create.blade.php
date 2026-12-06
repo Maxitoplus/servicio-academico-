@@ -93,7 +93,7 @@
                 <input type="date"
                        name="fecha_nacimiento" max="{{ now('America/Monterrey')->toDateString() }}"
                        id="fecha_nacimiento"
-                       value="{{ old('fecha_nacimiento') }}">
+                       value="{{ old('fecha_nacimiento') }}" required>
 
             </div>
 

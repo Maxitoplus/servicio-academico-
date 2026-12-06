@@ -174,6 +174,7 @@ class IntegracionEscolarTest extends TestCase
     {
         $this->actingAs($this->admin);
         $d=['matricula'=>'TEST-C','nombres'=>'Persona Gamma','apellido_paterno'=>'Prueba','curp'=>'TEST140101HXXABC01','fecha_nacimiento'=>'2014-01-01'];
+        $this->postJson('/alumnos',array_replace($d,['fecha_nacimiento'=>null]))->assertUnprocessable()->assertJsonValidationErrors('fecha_nacimiento');
         $this->postJson('/alumnos',array_replace($d,['curp'=>'ABC']))->assertUnprocessable()->assertJsonValidationErrors('curp');
         $this->postJson('/alumnos',array_replace($d,['fecha_nacimiento'=>'2027-01-01']))->assertUnprocessable()->assertJsonValidationErrors('fecha_nacimiento');
         $this->postJson('/alumnos',$d)->assertRedirect();
@@ -303,6 +304,40 @@ class IntegracionEscolarTest extends TestCase
             ->assertSee('Horario semanal')->assertDontSee('Aula B');
         $this->getJson('/horarios?grupo_id=999999')->assertUnprocessable()->assertJsonValidationErrors('grupo_id');
         $this->actingAs($this->tutor)->get('/horarios?grupo_id='.$this->g)->assertForbidden();
+    }
+
+    public function test_edicion_tutor_conserva_cuenta_y_vinculos(): void
+    {
+        $id=DB::table('tutores')->where('user_id',$this->tutor->id)->value('id');
+        $d=['nombres'=>'Tutor actualizado','apellido_paterno'=>'Prueba','telefono'=>'8711234567','email'=>'contacto@example.test'];
+        $this->actingAs($this->tutor)->putJson('/tutores/'.$id,$d)->assertForbidden();
+        $this->actingAs($this->cuenta('secretaria'))->get('/tutores/'.$id.'/editar')->assertOk();
+        $this->putJson('/tutores/'.$id,array_replace($d,['telefono'=>'123']))->assertUnprocessable()->assertJsonValidationErrors('telefono');
+        $this->putJson('/tutores/'.$id,$d+['user_id'=>$this->alumno->id])->assertUnprocessable()->assertJsonValidationErrors('user_id');
+        $this->putJson('/tutores/'.$id,$d+['user_id'=>null])->assertRedirect(route('escolar.tutores'));
+        $this->assertDatabaseHas('tutores',['id'=>$id,'nombres'=>'Tutor actualizado','user_id'=>$this->tutor->id]);
+        $this->assertDatabaseHas('alumno_tutor',['alumno_id'=>$this->a,'tutor_id'=>$id]);
+        $this->assertDatabaseHas('bitacora_operaciones',['accion'=>'tutor.actualizado','registro_id'=>$id]);
+    }
+
+    public function test_correccion_nota_auditada_y_limitada(): void
+    {
+        $id=$this->crear('calificaciones',['inscripcion_id'=>$this->i,'grupo_materia_id'=>$this->gm,'periodo'=>'Bimestre 1','calificacion'=>'8.00']);
+        $d=['calificacion'=>'9.25','motivo'=>'Corrección de captura'];
+        $this->actingAs($this->docente)->putJson('/calificaciones/'.$id,$d)->assertForbidden();
+        $this->actingAs($this->admin)->get('/calificaciones/'.$id.'/editar')->assertOk();
+        $this->putJson('/calificaciones/'.$id,['calificacion'=>'9.25'])->assertUnprocessable()->assertJsonValidationErrors('motivo');
+        $this->putJson('/calificaciones/'.$id,array_replace($d,['calificacion'=>'11']))->assertUnprocessable()->assertJsonValidationErrors('calificacion');
+        $this->putJson('/calificaciones/'.$id,$d+['periodo'=>'Bimestre 2'])->assertUnprocessable()->assertJsonValidationErrors('periodo');
+        $this->putJson('/calificaciones/'.$id,$d)->assertRedirect(route('calificaciones'));
+        $this->assertDatabaseHas('calificaciones',['id'=>$id,'calificacion'=>9.25,'periodo'=>'Bimestre 1','inscripcion_id'=>$this->i,'grupo_materia_id'=>$this->gm]);
+        $log=DB::table('bitacora_operaciones')->where('accion','calificacion.corregida')->where('registro_id',$id)->first();
+        $this->assertNotNull($log);
+        $detalle=json_decode($log->detalle,true);
+        $this->assertEquals(8,(float)$detalle['anterior']); $this->assertEquals(9.25,(float)$detalle['nueva']);
+        DB::table('inscripciones')->where('id',$this->i)->update(['estatus'=>'Finalizada']);
+        $this->putJson('/calificaciones/'.$id,$d)->assertUnprocessable()->assertJsonValidationErrors('calificacion');
+        $this->assertDatabaseHas('calificaciones',['id'=>$id,'calificacion'=>9.25]);
     }
 
     public function test_pantallas_principales_renderizan(): void

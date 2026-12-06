@@ -19,7 +19,7 @@
 <input name="{{ $campo }}" maxlength="{{ $def[1] }}" value="{{ old($campo,$alumno->{$campo}) }}" @if($def[2]) required @endif>
 </label>
 @endforeach
-<label style="display:grid;gap:7px">Fecha de nacimiento<input type="date" name="fecha_nacimiento" max="{{ now('America/Monterrey')->toDateString() }}" value="{{ old('fecha_nacimiento',$alumno->fecha_nacimiento) }}"></label>
+<label style="display:grid;gap:7px">Fecha de nacimiento<input type="date" name="fecha_nacimiento" max="{{ now('America/Monterrey')->toDateString() }}" value="{{ old('fecha_nacimiento',$alumno->fecha_nacimiento) }}" @required($alumno->fecha_nacimiento)></label>
 <label style="display:grid;gap:7px">Estado escolar<select name="estatus" required>
 @foreach(['Activo','Baja','Egresado'] as $estado)
 <option value="{{ $estado }}" @selected(old('estatus',$alumno->estatus)===$estado)>{{ $estado }}</option>
